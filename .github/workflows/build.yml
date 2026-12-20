@@ -1,0 +1,59 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+
+      - name: Build release APK
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: gradle --no-daemon assembleRelease
+
+      - name: Rename APK
+        env:
+          SIGNING_KEYSTORE_B64: ${{ secrets.SIGNING_KEYSTORE_B64 }}
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk out/CutePets.apk
+          VER=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          echo "VER=$VER" >> $GITHUB_ENV
+          if [ -n "$SIGNING_KEYSTORE_B64" ]; then echo "SIGNED=正式簽章（之後可直接覆蓋安裝）" >> $GITHUB_ENV; else echo "SIGNED=測試簽章（下一版需先移除舊版）" >> $GITHUB_ENV; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: CutePets-apk
+          path: out/CutePets.apk
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VER }}-build${{ github.run_number }}
+          name: 萌寵樂園 v${{ env.VER }}（build ${{ github.run_number }}）
+          body: |
+            萌寵樂園 v${{ env.VER }}（build ${{ github.run_number }}）
+            簽章：${{ env.SIGNED }}
+            下載下面的 CutePets.apk，在手機上點開安裝即可。完全離線、無廣告。
+          files: out/CutePets.apk
+          make_latest: true

@@ -1,0 +1,12 @@
+name: 💡 提功能建議
+description: 想要什麼新角色、新玩法？
+title: "[建議] "
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes: { label: 你的建議 }
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes: { label: 為什麼需要（選填） }

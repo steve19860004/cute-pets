@@ -1,0 +1,32 @@
+name: 🐞 回報 bug
+description: 遇到問題請告訴我
+title: "[Bug] "
+labels: [bug]
+body:
+  - type: input
+    id: phone
+    attributes: { label: 手機型號, placeholder: "例：iQOO 15、小米 14 Pro" }
+    validations: { required: true }
+  - type: input
+    id: android
+    attributes: { label: Android／系統版本, placeholder: "例：Android 15 / OriginOS 5" }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: App 版本, description: 家長專區最下面「關於」可以看到 }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: 操作步驟, placeholder: "1. 打開…\n2. 點…" }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: 預期結果 }
+    validations: { required: true }
+  - type: textarea
+    id: actual
+    attributes: { label: 實際結果 }
+    validations: { required: true }
+  - type: textarea
+    id: shots
+    attributes: { label: 截圖（選填）, description: 可以直接把圖片拖進來 }

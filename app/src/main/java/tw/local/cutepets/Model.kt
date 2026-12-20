@@ -87,8 +87,10 @@ class Repo(private val ctx: Context) {
         ctx.assets.open(path).use { BitmapFactory.decodeStream(it, null, opts)!!.asImageBitmap() }
     }
 
-    fun pose(a: Animal, i: Int): ImageBitmap = load("animals/${a.id}/pose_${i + 1}.webp", 1)
-    fun thumb(a: Animal, i: Int): ImageBitmap = load("animals/${a.id}/pose_${i + 1}.webp", 2)
+    fun pose(a: Animal, i: Int): ImageBitmap = load("animals/${a.id}/${a.roles[i]}.webp", 1)
+    fun thumb(a: Animal, i: Int): ImageBitmap = load("animals/${a.id}/${a.roles[i]}.webp", 2)
+    fun hasScene(a: Animal): Boolean =
+        try { ctx.assets.open("animals/${a.id}/main.webp").close(); true } catch (e: Exception) { false }
     fun scene(a: Animal): ImageBitmap = load("animals/${a.id}/main.webp", 1)
 }
 
