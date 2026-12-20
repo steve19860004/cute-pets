@@ -51,6 +51,7 @@ import kotlin.random.Random
 @Composable
 fun HomeScreen(game: Game, go: (Screen) -> Unit) {
     val animals = game.repo.animals
+    game.repo.bg("home")?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
     Column(
         Modifier
             .fillMaxSize()

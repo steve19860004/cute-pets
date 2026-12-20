@@ -32,6 +32,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
@@ -64,7 +65,34 @@ val Sun = Color(0xFFFFCA28)
 
 val PastelBg = Brush.verticalGradient(listOf(Color(0xFFFFF3E0), Color(0xFFFCE4EC), Color(0xFFE1F5FE)))
 
-/** 大圓形按鈕：一個大 emoji ＋下方小字。按下會縮一下。 */
+/** 目前的素材庫，給 Glyph 找美術圖示用 */
+val LocalRepo = staticCompositionLocalOf<Repo?> { null }
+
+/** emoji ↔ 美術圖示檔名（assets/ui/<名稱>.webp）。有美術圖就用圖，沒有就顯示 emoji */
+object UiIcons {
+    private val base = mapOf(
+        "🏠" to "home", "🛋️" to "living", "🍽️" to "kitchen", "🛁" to "bath", "🛏️" to "bed", "👗" to "closet",
+        "🎮" to "games", "📖" to "album", "⭐" to "star", "🔒" to "lock", "🌙" to "moon", "☀️" to "sun",
+        "🚿" to "shower", "🧼" to "soap", "⬅️" to "back", "🎁" to "gift",
+        "🍗" to "m_hunger", "😊" to "m_happy", "⚡" to "m_energy",
+        "🧺" to "game_catch", "🫧" to "game_bubble", "🃏" to "game_memory", "🌳" to "bush",
+    )
+    fun name(emoji: String): String? = base[emoji] ?: Foods.all.firstOrNull { Foods.emoji(it) == emoji }?.let { "food_$it" }
+}
+
+@Composable
+fun Glyph(emoji: String, size: Dp, modifier: Modifier = Modifier) {
+    val img = UiIcons.name(emoji)?.let { LocalRepo.current?.ui(it) }
+    if (img != null) {
+        androidx.compose.foundation.Image(img, null, modifier.size(size))
+    } else {
+        Text(emoji, fontSize = (size.value * 0.78f).sp, modifier = modifier)
+    }
+}
+
+private fun Color.lighter(k: Float) = Color(red + (1f - red) * k, green + (1f - green) * k, blue + (1f - blue) * k, alpha)
+
+/** 大圓形按鈕：糖果質感（漸層＋上方反光），按下會 Q 彈縮一下 */
 @Composable
 fun RoundButton(
     emoji: String,
@@ -76,22 +104,33 @@ fun RoundButton(
 ) {
     val src = remember { MutableInteractionSource() }
     val pressed by src.collectIsPressedAsState()
+    val sc by androidx.compose.animation.core.animateFloatAsState(
+        if (pressed) 0.86f else 1f,
+        androidx.compose.animation.core.spring(dampingRatio = 0.4f, stiffness = 600f), label = "press",
+    )
     Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Box(
             Modifier
-                .scale(if (pressed) 0.88f else 1f)
+                .scale(sc)
                 .size(size)
-                .shadow(6.dp, CircleShape)
-                .background(color, CircleShape)
-                .border(4.dp, Color.White, CircleShape)
+                .shadow(8.dp, CircleShape, spotColor = color)
+                .background(Brush.verticalGradient(listOf(color.lighter(0.45f), color)), CircleShape)
+                .border(3.dp, Color.White, CircleShape)
                 .clickable(interactionSource = src, indication = null, onClick = onClick),
             contentAlignment = Alignment.Center,
         ) {
-            Text(emoji, fontSize = (size.value * 0.46f).sp)
+            Canvas(Modifier.fillMaxSize()) {
+                drawOval(
+                    Color.White.copy(alpha = 0.45f),
+                    topLeft = androidx.compose.ui.geometry.Offset(this.size.width * 0.2f, this.size.height * 0.08f),
+                    size = androidx.compose.ui.geometry.Size(this.size.width * 0.6f, this.size.height * 0.3f),
+                )
+            }
+            Glyph(emoji, size * 0.58f)
         }
         if (label != null) {
             Text(
-                label, fontSize = 20.sp, fontWeight = FontWeight.Bold, color = Ink,
+                label, fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
@@ -142,7 +181,7 @@ fun HoldButton(
                 size = androidx.compose.ui.geometry.Size(this.size.width - w, this.size.height - w),
             )
         }
-        Text(emoji, fontSize = (size.value * 0.42f).sp)
+        Glyph(emoji, size * 0.55f)
     }
 }
 

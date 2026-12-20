@@ -111,9 +111,9 @@ class PetState(val animal: Animal, private val repo: Repo) {
     private var idleT = 3f
     private var breathAmp = 1f
 
-    // 打扮與髒污、泡泡
-    var hat: String? = null
-    var glasses: String? = null
+    // 換裝與髒污、泡泡
+    var costume: String? = null
+    var typeface: android.graphics.Typeface? = null
     val dirt = ArrayList<FloatArray>()   // 相對眼睛的 dx, dy, r
     val foam = ArrayList<FloatArray>()   // 相對眼睛的 dx, dy, r
 
@@ -204,7 +204,7 @@ class PetState(val animal: Animal, private val repo: Repo) {
         if (size <= 0f) return false
         val n = toNorm(p)
         if (n.x < 0f || n.x > 1f || n.y < 0f || n.y > 1f) return false
-        val bm = repo.poseBitmap(animal, pose)
+        val bm = repo.poseBitmap(animal, pose, costume)
         val r = 0.04f
         for ((ox, oy) in listOf(0f to 0f, r to 0f, -r to 0f, 0f to r, 0f to -r)) {
             val px = ((n.x + ox) * bm.width).toInt().coerceIn(0, bm.width - 1)
@@ -401,7 +401,7 @@ class PetState(val animal: Animal, private val repo: Repo) {
 
     fun draw(c: android.graphics.Canvas) {
         if (!placed || size <= 0f) return
-        val bm: Bitmap = repo.poseBitmap(animal, pose)
+        val bm: Bitmap = repo.poseBitmap(animal, pose, costume)
         // 地上的影子
         val lift = ((floorY - y) / size).coerceIn(0f, 2f)
         val sw = size * (0.5f - lift * 0.15f).coerceAtLeast(0.15f) * (1f + squash.x.coerceIn(-0.5f, 0.5f) * 0.4f)
@@ -440,19 +440,8 @@ class PetState(val animal: Animal, private val repo: Repo) {
             c.drawCircle(p.x - f[2] * size * 0.3f, p.y - f[2] * size * 0.3f, f[2] * size * 0.3f, fill)
         }
 
-        // 打扮
         val a = animal.anchor(pose)
         val head = toArea(a.headX, a.headY)
-        val tilt = lean.x.coerceIn(-1.5f, 1.5f) * 12f + (if (dizzy > 0f) sin(time * 9f) * 8f else 0f)
-        glasses?.let { g ->
-            val e = toArea(a.eyeX, a.eyeY)
-            val gs = size * animal.headSize * 0.62f
-            drawEmoji(c, g, e.x, e.y, gs, tilt * 0.6f)
-        }
-        hat?.let { h ->
-            val hs = size * animal.headSize * 0.72f
-            drawEmoji(c, h, head.x, head.y - hs * 0.3f, hs, tilt)
-        }
         // 心情符號
         emote?.let { e ->
             val es = size * 0.14f
@@ -496,6 +485,7 @@ class PetState(val animal: Animal, private val repo: Repo) {
 
     private fun drawBubble(c: android.graphics.Canvas, s: String, cx: Float, cy: Float) {
         textPaint.textSize = 20f * density
+        textPaint.typeface = typeface
         textPaint.color = android.graphics.Color.rgb(93, 64, 55)
         val tw = textPaint.measureText(s)
         val pad = 12f * density
@@ -511,6 +501,7 @@ class PetState(val animal: Animal, private val repo: Repo) {
         c.drawRoundRect(rect, h / 2f, h / 2f, fill)
         c.drawText(s, left + w / 2f, top + h / 2f + textPaint.textSize * 0.35f, textPaint)
         textPaint.color = android.graphics.Color.BLACK
+        textPaint.typeface = null
     }
 }
 

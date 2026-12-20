@@ -55,8 +55,13 @@ object Foods {
     fun name(food: String) = names[food] ?: food
 }
 
+/** 一套換裝：assets/animals/<角色>/costumes/<id>/ 底下放 6 張姿勢圖＋costume.json */
+data class Costume(val id: String, val name: String, val cost: Int)
+
 class Repo(private val ctx: Context) {
     val animals: List<Animal>
+    private val costumeMap = HashMap<String, List<Costume>>()
+    private val optional = HashMap<String, ImageBitmap?>()
     private val cache = HashMap<String, ImageBitmap>()
     private val raw = HashMap<String, Bitmap>()
 
@@ -105,7 +110,31 @@ class Repo(private val ctx: Context) {
             }
         }
         animals = list.sortedWith(compareBy({ it.order }, { it.id }))
+        for (a in animals) {
+            val ids2 = try { ctx.assets.list("animals/${a.id}/costumes") ?: emptyArray() } catch (e: Exception) { emptyArray() }
+            costumeMap[a.id] = ids2.mapNotNull { cid ->
+                try {
+                    val t = ctx.assets.open("animals/${a.id}/costumes/$cid/costume.json").bufferedReader(Charsets.UTF_8).use { it.readText() }
+                    val j = JSONObject(t)
+                    Costume(cid, j.optString("name", cid), j.optInt("cost", 5)) to j.optInt("order", 99)
+                } catch (e: Exception) {
+                    null
+                }
+            }.sortedBy { it.second }.map { it.first }
+        }
     }
+
+    fun costumes(a: Animal): List<Costume> = costumeMap[a.id] ?: emptyList()
+
+    private fun exists(path: String): Boolean =
+        try { ctx.assets.open(path).close(); true } catch (e: Exception) { false }
+
+    /** 有美術圖就用，沒有就回傳 null（畫面會用原本的樣式） */
+    fun optionalImage(path: String): ImageBitmap? = optional.getOrPut(path) {
+        if (exists(path)) load(path, 1) else null
+    }
+    fun bg(name: String): ImageBitmap? = optionalImage("bg/$name.webp")
+    fun ui(name: String): ImageBitmap? = optionalImage("ui/$name.webp")
 
     private fun decode(path: String, sample: Int): Bitmap = raw.getOrPut("$path@$sample") {
         val opts = BitmapFactory.Options().apply { inSampleSize = sample }
@@ -116,7 +145,17 @@ class Repo(private val ctx: Context) {
         decode(path, sample).asImageBitmap()
     }
 
-    fun poseBitmap(a: Animal, i: Int): Bitmap = decode("animals/${a.id}/${a.roles[i]}.webp", 1)
+    private fun posePath(a: Animal, i: Int, costume: String?): String {
+        if (costume != null) {
+            val p = "animals/${a.id}/costumes/$costume/${a.roles[i]}.webp"
+            if (optionalExists.getOrPut(p) { exists(p) }) return p
+        }
+        return "animals/${a.id}/${a.roles[i]}.webp"
+    }
+    private val optionalExists = HashMap<String, Boolean>()
+
+    fun poseBitmap(a: Animal, i: Int, costume: String? = null): Bitmap = decode(posePath(a, i, costume), 1)
+    fun costumeThumb(a: Animal, costume: String?): ImageBitmap = load(posePath(a, a.stand, costume), 2)
     fun pose(a: Animal, i: Int): ImageBitmap = load("animals/${a.id}/${a.roles[i]}.webp", 1)
     fun thumb(a: Animal, i: Int): ImageBitmap = load("animals/${a.id}/${a.roles[i]}.webp", 2)
     fun scene(a: Animal): ImageBitmap = load("animals/${a.id}/main.webp", 1)
@@ -200,11 +239,12 @@ class Progress(ctx: Context) {
         sp.edit().putInt("stars", stars).apply()
     }
 
-    fun buy(item: Item): Boolean {
-        if (item.id in owned) return true
-        if (stars < item.cost) return false
-        addStars(-item.cost)
-        owned = owned + item.id
+    fun ownsCostume(a: Animal, c: Costume) = c.cost <= 0 || "costume:${a.id}:${c.id}" in owned
+    fun buyCostume(a: Animal, c: Costume): Boolean {
+        if (ownsCostume(a, c)) return true
+        if (stars < c.cost) return false
+        addStars(-c.cost)
+        owned = owned + "costume:${a.id}:${c.id}"
         sp.edit().putStringSet("owned", owned).apply()
         return true
     }

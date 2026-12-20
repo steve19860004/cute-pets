@@ -68,24 +68,6 @@ import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import kotlin.random.Random
 
-data class Item(val id: String, val emoji: String, val name: String, val slot: String, val cost: Int)
-
-object Wardrobe {
-    val items = listOf(
-        Item("bow", "🎀", "蝴蝶結", "head", 0),
-        Item("flower", "🌸", "小花", "head", 2),
-        Item("cap", "🧢", "棒球帽", "head", 4),
-        Item("sunhat", "👒", "草帽", "head", 5),
-        Item("glasses", "👓", "眼鏡", "face", 4),
-        Item("shades", "🕶️", "墨鏡", "face", 6),
-        Item("tophat", "🎩", "紳士帽", "head", 8),
-        Item("grad", "🎓", "博士帽", "head", 8),
-        Item("santa", "🎅", "聖誕帽", "head", 10),
-        Item("crown", "👑", "皇冠", "head", 15),
-    )
-    fun byId(id: String) = items.firstOrNull { it.id == id }
-}
-
 @Composable
 fun PetScreen(game: Game, a: Animal, room: Room, resumed: Boolean, go: (Screen) -> Unit) {
     val pet = remember(a) { game.petFor(a) }
@@ -190,7 +172,7 @@ private fun TabButton(emoji: String, label: String, selected: Boolean, alert: Bo
                 .border(if (selected) 3.dp else 0.dp, Color(0xFFFFB300), CircleShape),
             contentAlignment = Alignment.Center,
         ) {
-            Text(emoji, fontSize = 26.sp)
+            Glyph(emoji, 34.dp)
             if (alert) {
                 Box(
                     Modifier.align(Alignment.TopEnd).size(16.dp).background(Color(0xFFFF5252), CircleShape),
@@ -219,7 +201,7 @@ private fun NeedsBar(n: Needs) {
 private fun Meter(emoji: String, v: Float, color: Color, modifier: Modifier) {
     val shown by animateFloatAsState(v / 100f, tween(400), label = "m")
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        Text(emoji, fontSize = 20.sp)
+        Glyph(emoji, 24.dp)
         Box(
             Modifier
                 .padding(start = 2.dp)
@@ -250,10 +232,15 @@ private fun LivingRoom(game: Game, pet: PetState, living: LivingEvents) {
     var hint by remember { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(5000); hint = false }
     Box(Modifier.fillMaxSize()) {
-        if (game.repo.hasScene(pet.animal)) {
-            Image(game.repo.scene(pet.animal), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        val bg = game.repo.bg("living")
+        if (bg != null) {
+            Image(bg, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        } else {
+            if (game.repo.hasScene(pet.animal)) {
+                Image(game.repo.scene(pet.animal), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            }
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x22FFFFFF), Color(0x88FFFFFF), Color(0xCCFFF8E1)))))
         }
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0x22FFFFFF), Color(0x88FFFFFF), Color(0xCCFFF8E1)))))
         PetView(pet, 300.dp, Modifier.fillMaxSize().padding(horizontal = 8.dp))
         if (hint) {
             Bubble(
@@ -321,9 +308,13 @@ private fun Kitchen(game: Game, pet: PetState, needs: Needs, living: LivingEvent
     }
 
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFFFF3E0), Color(0xFFFFE0B2))))) {
-        // 牆上的小裝飾
-        Text("🍳  🥄  🍴  🧁", fontSize = 28.sp, modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).graphicsLayer { alpha = 0.6f })
-        Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(130.dp).background(Color(0xFFBCAAA4)))
+        val bg = game.repo.bg("kitchen")
+        if (bg != null) {
+            Image(bg, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        } else {
+            Text("🍳  🥄  🍴  🧁", fontSize = 28.sp, modifier = Modifier.align(Alignment.TopCenter).padding(top = 8.dp).graphicsLayer { alpha = 0.6f })
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(130.dp).background(Color(0xFFBCAAA4)))
+        }
         PetView(pet, 270.dp, Modifier.fillMaxSize().padding(bottom = 120.dp), grabbable = false)
         Text(
             "把食物拖到${a.name}身上",
@@ -393,7 +384,7 @@ fun DragToken(
             .clickable(remember { MutableInteractionSource() }, null) { onTap() },
         contentAlignment = Alignment.Center,
     ) {
-        Text(emoji, fontSize = (size.value * 0.55f).sp)
+        Glyph(emoji, size * 0.7f)
     }
 }
 
@@ -474,8 +465,10 @@ private fun Bath(game: Game, pet: PetState, needs: Needs) {
     }
 
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFE1F5FE), Color(0xFFB3E5FC))))) {
+        val bg = game.repo.bg("bath")
+        if (bg != null) Image(bg, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
         // 磁磚
-        Canvas(Modifier.fillMaxSize()) {
+        if (bg == null) Canvas(Modifier.fillMaxSize()) {
             val step = 48.dp.toPx()
             var yy = 0f
             while (yy < size.height) {
@@ -488,7 +481,7 @@ private fun Bath(game: Game, pet: PetState, needs: Needs) {
                 xx += step
             }
         }
-        Box(
+        if (bg == null) Box(
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth(0.9f)
@@ -587,9 +580,11 @@ private fun Bedroom(game: Game, pet: PetState, needs: Needs, resumed: Boolean, l
     }
 
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFFFF8E1), Color(0xFFD7CCC8))))) {
-        Text("🖼️      🕰️      🪟", fontSize = 30.sp, modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
+        val bg = game.repo.bg("bedroom")
+        if (bg != null) Image(bg, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        if (bg == null) Text("🖼️      🕰️      🪟", fontSize = 30.sp, modifier = Modifier.align(Alignment.TopCenter).padding(top = 12.dp))
         // 床
-        Box(
+        if (bg == null) Box(
             Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 30.dp)
@@ -597,7 +592,7 @@ private fun Bedroom(game: Game, pet: PetState, needs: Needs, resumed: Boolean, l
                 .height(90.dp)
                 .background(Color(0xFFF48FB1), RoundedCornerShape(30.dp)),
         )
-        Box(
+        if (bg == null) Box(
             Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 90.dp)
@@ -650,7 +645,7 @@ fun NightSky() {
     }
 }
 
-// ───────── 衣櫥：用星星換衣服 ─────────
+// ───────── 衣櫥：換整套衣服（美術圖：assets/animals/<角色>/costumes/<衣服>/） ─────────
 
 @Composable
 private fun Closet(game: Game, pet: PetState, living: LivingEvents) {
@@ -661,77 +656,90 @@ private fun Closet(game: Game, pet: PetState, living: LivingEvents) {
     }
     val p = game.progress
     val a = pet.animal
+    val list = remember(a) { listOf<Costume?>(null) + game.repo.costumes(a) }
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFF3E5F5), Color(0xFFE1BEE7))))) {
         Box(Modifier.weight(1f).fillMaxWidth()) {
-            Text("🪞", fontSize = 40.sp, modifier = Modifier.align(Alignment.TopStart).padding(12.dp))
-            PetView(pet, 260.dp, Modifier.fillMaxSize(), grabbable = false)
+            val bg = game.repo.bg("closet")
+            if (bg != null) Image(bg, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+            PetView(pet, 270.dp, Modifier.fillMaxSize(), grabbable = false)
+        }
+        if (list.size <= 1) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp)
+                    .shadow(4.dp, RoundedCornerShape(24.dp))
+                    .background(Color.White, RoundedCornerShape(24.dp))
+                    .padding(20.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text("🧵", fontSize = 44.sp)
+                Text("${a.name}的新衣服正在縫製中…", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Ink)
+                Text("先去玩小遊戲存星星吧！", fontSize = 18.sp, color = Ink.copy(alpha = 0.7f))
+            }
+            return@Column
         }
         Text(
-            "點衣服幫${a.name}穿上！沒有的可以用 ⭐ 買",
-            fontSize = 17.sp, fontWeight = FontWeight.Bold, color = Ink, textAlign = TextAlign.Center,
+            "點衣服幫${a.name}換上！",
+            fontSize = 18.sp, fontWeight = FontWeight.Bold, color = Ink, textAlign = TextAlign.Center,
             modifier = Modifier.fillMaxWidth().padding(4.dp),
         )
-        Column(
+        Row(
             Modifier
                 .fillMaxWidth()
-                .height(250.dp)
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Wardrobe.items.chunked(4).forEach { row ->
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    row.forEach { item ->
-                        val owned = item.id in p.owned || item.cost == 0
-                        val wearing = p.equipSeq >= 0 && p.equipped(a, item.slot) == item.id
-                        Column(
-                            Modifier
-                                .weight(1f)
-                                .shadow(3.dp, RoundedCornerShape(18.dp))
-                                .background(if (wearing) Color(0xFFFFF59D) else Color.White, RoundedCornerShape(18.dp))
-                                .border(3.dp, if (wearing) Color(0xFFFFB300) else Color.White, RoundedCornerShape(18.dp))
-                                .clickable(remember { MutableInteractionSource() }, null) {
-                                    when {
-                                        wearing -> {
-                                            p.equip(a, item.slot, null)
-                                            game.sfx.play("pop")
-                                            pet.say("脫掉了～")
-                                        }
-                                        owned || p.buy(item) -> {
-                                            if (!owned) {
-                                                game.sfx.play("coin")
-                                                game.particles.add(Burst(0.5f, 0.6f, listOf("⭐", "✨"), count = 10))
-                                            }
-                                            p.equip(a, item.slot, item.id)
-                                            game.sfx.play("equip")
-                                            pet.burst(listOf("✨", "💖"), 6)
-                                            pet.setPose(game.happyPose(pet))
-                                            pet.say(listOf("好看嗎？", "我好漂亮！", "謝謝你～").random())
-                                        }
-                                        else -> {
-                                            game.sfx.play("nope")
-                                            pet.say("還差 ${item.cost - p.stars} 顆⭐，去玩遊戲賺星星！", 2.5f)
-                                        }
+            for (c in list) {
+                val owned = c == null || p.ownsCostume(a, c)
+                val wearing = p.equipSeq >= 0 && (p.equipped(a, "costume") ?: "") == (c?.id ?: "")
+                Column(
+                    Modifier
+                        .width(112.dp)
+                        .shadow(4.dp, RoundedCornerShape(22.dp))
+                        .background(if (wearing) Color(0xFFFFF59D) else Color.White, RoundedCornerShape(22.dp))
+                        .border(3.dp, if (wearing) Color(0xFFFFB300) else Color.White, RoundedCornerShape(22.dp))
+                        .clickable(remember { MutableInteractionSource() }, null) {
+                            when {
+                                wearing -> game.sfx.play("pop")
+                                c == null || owned || p.buyCostume(a, c) -> {
+                                    if (c != null && !owned) {
+                                        game.sfx.play("coin")
+                                        game.particles.add(Burst(0.5f, 0.55f, listOf("⭐", "✨"), count = 12))
                                     }
+                                    p.equip(a, "costume", c?.id)
+                                    game.dressUp(pet)
+                                    game.sfx.play("equip")
+                                    pet.squash.kick(-6f)
+                                    pet.burst(listOf("✨", "💖", "⭐"), 10)
+                                    pet.setPose(game.happyPose(pet))
+                                    pet.say(if (c == null) "還是原本的我～" else listOf("好看嗎？", "我好漂亮！", "謝謝你～").random())
                                 }
-                                .padding(vertical = 6.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(item.emoji, fontSize = 34.sp, modifier = Modifier.graphicsLayer { alpha = if (owned) 1f else 0.55f })
-                            Text(
-                                when {
-                                    wearing -> "穿著"
-                                    owned -> item.name
-                                    else -> "⭐ ${item.cost}"
-                                },
-                                fontSize = 14.sp, fontWeight = FontWeight.Bold, color = Ink,
-                            )
+                                else -> {
+                                    game.sfx.play("nope")
+                                    pet.say("還差 ${c.cost - p.stars} 顆⭐，去玩遊戲賺星星！", 2.5f)
+                                }
+                            }
                         }
-                    }
-                    repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                        .padding(8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Image(
+                        game.repo.costumeThumb(a, c?.id), c?.name ?: "原本",
+                        Modifier.size(90.dp).graphicsLayer { alpha = if (owned) 1f else 0.5f },
+                    )
+                    Text(c?.name ?: "原本的樣子", fontSize = 15.sp, fontWeight = FontWeight.Bold, color = Ink)
+                    Text(
+                        when {
+                            wearing -> "✅ 穿著"
+                            owned -> "點一下穿"
+                            else -> "⭐ ${c!!.cost}"
+                        },
+                        fontSize = 14.sp, color = Ink.copy(alpha = 0.8f),
+                    )
                 }
             }
-            Spacer(Modifier.height(8.dp))
         }
     }
 }

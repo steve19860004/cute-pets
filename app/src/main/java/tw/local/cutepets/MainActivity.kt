@@ -23,7 +23,16 @@ class MainActivity : ComponentActivity() {
         game = Game(repo, progress, sfx)
         WindowCompat.setDecorFitsSystemWindows(window, false)
         hideBars()
-        setContent { CutePetsApp(this) }
+        game.typeface = try { androidx.core.content.res.ResourcesCompat.getFont(this, R.font.huninn) } catch (e: Exception) { null }
+        setContent {
+            val fam = androidx.compose.runtime.remember {
+                androidx.compose.ui.text.font.FontFamily(androidx.compose.ui.text.font.Font(R.font.huninn))
+            }
+            androidx.compose.runtime.CompositionLocalProvider(
+                LocalRepo provides game.repo,
+                androidx.compose.material3.LocalTextStyle provides androidx.compose.ui.text.TextStyle(fontFamily = fam),
+            ) { CutePetsApp(this) }
+        }
     }
 
     private fun hideBars() {

@@ -81,6 +81,7 @@ class Game(val repo: Repo, val progress: Progress, val sfx: Sfx) {
     var bannerSeq by mutableIntStateOf(0)
     var celebrate by mutableStateOf<Celebration?>(null)
     private val pets = HashMap<String, PetState>()
+    var typeface: android.graphics.Typeface? = null
 
     val total: Int get() = repo.animals.sumOf { it.poseCount }
     val collected: Int get() = repo.animals.sumOf { progress.countFor(it) }
@@ -108,8 +109,9 @@ class Game(val repo: Repo, val progress: Progress, val sfx: Sfx) {
     fun petFor(a: Animal): PetState = pets.getOrPut(a.id) { newPet(a) }
 
     fun dressUp(p: PetState) {
-        p.hat = progress.equipped(p.animal, "head")?.let { id -> Wardrobe.byId(id)?.emoji }
-        p.glasses = progress.equipped(p.animal, "face")?.let { id -> Wardrobe.byId(id)?.emoji }
+        val c = progress.equipped(p.animal, "costume")
+        p.costume = if (c != null && repo.costumes(p.animal).any { it.id == c }) c else null
+        p.typeface = typeface
     }
 
     fun happyPose(p: PetState): Int =

@@ -133,7 +133,7 @@ fun GamesMenu(game: Game, a: Animal, go: (Screen) -> Unit) {
                     Box(
                         Modifier.size(72.dp).background(a.color.copy(alpha = 0.35f), CircleShape),
                         contentAlignment = Alignment.Center,
-                    ) { Text(k.emoji, fontSize = 40.sp) }
+                    ) { Glyph(k.emoji, 50.dp) }
                     Column(Modifier.padding(start = 14.dp)) {
                         Text(k.title, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Ink)
                         Text(k.desc, fontSize = 16.sp, color = Ink.copy(alpha = 0.75f))
@@ -311,6 +311,7 @@ private fun CatchGame(game: Game, a: Animal, onExit: () -> Unit, onAgain: () -> 
             .fillMaxSize()
             .background(Brush.verticalGradient(listOf(Color(0xFFB3E5FC), Color(0xFFDCEDC8), Color(0xFFAED581)))),
     ) {
+        game.repo.bg("sky")?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) }
         Column(Modifier.fillMaxSize()) {
             GameHud("🧺 接食物", "⏱ ${left.toInt()}", "🍎 $score", onExit)
             Box(
@@ -411,6 +412,7 @@ private fun BubbleGame(game: Game, a: Animal, onExit: () -> Unit, onAgain: () ->
     }
 
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFE1F5FE), Color(0xFFF3E5F5))))) {
+        game.repo.bg("bubbles")?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) }
         Column(Modifier.fillMaxSize()) {
             GameHud("🫧 戳泡泡", "⏱ ${left.toInt()}", "🫧 $score", onExit)
             Box(Modifier.weight(1f).fillMaxWidth().navigationBarsPadding()) {
@@ -680,6 +682,7 @@ private fun HideGame(game: Game, a: Animal, onExit: () -> Unit, onAgain: () -> U
     }
 
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFFB2EBF2), Color(0xFFC5E1A5), Color(0xFF9CCC65))))) {
+        game.repo.bg("garden")?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) }
         Column(Modifier.fillMaxSize()) {
             GameHud("🌳 躲貓貓", "第 ${round.coerceAtMost(3)}/3 回", "❌ $wrongs", onExit)
             Box(
@@ -741,7 +744,7 @@ private fun HideGame(game: Game, a: Animal, onExit: () -> Unit, onAgain: () -> U
                             .clickable(remember { MutableInteractionSource() }, null) { guess(b) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text("🌳", fontSize = (bushPx / dens * 0.8f).sp)
+                        Glyph("🌳", (bushPx / dens).dp)
                     }
                 }
             }
