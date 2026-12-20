@@ -138,6 +138,77 @@ def main():
     noise = np.convolve(noise, k, "same")
     snore = noise * (0.5 + 0.5 * np.sin(np.pi * tt / d)) ** 2 + 0.3 * np.sin(2 * np.pi * 90 * tt) * np.sin(np.pi * tt / d) ** 2
     save("snore", snore * env(len(tt), 0.2, 0.4), 0.35)
+    rng = np.random.default_rng(7)
+
+    def lp_noise(d, k):
+        n = rng.normal(0, 1, int(SR * d))
+        return np.convolve(n, np.ones(k) / k, "same")
+
+    # 咯咯笑（搔癢）
+    parts = []
+    for i in range(6):
+        dd = 0.07
+        f = 700 + (i % 2) * 140 + rng.uniform(-30, 30)
+        parts.append((i * 0.09, sweep(f, f * 1.25, dd, "tri") * env(int(SR * dd), 0.005, 0.03)))
+    save("giggle", mix(parts), 0.5)
+    # 呼嚕（摸頭）
+    d = 1.0
+    tt = t(d)
+    purr = lp_noise(d, 40) * (0.5 + 0.5 * np.sin(2 * np.pi * 24 * tt)) + 0.4 * np.sin(2 * np.pi * 70 * tt)
+    save("purr", purr * env(len(tt), 0.1, 0.3), 0.35)
+    # 生氣（哼！）
+    d = 0.4
+    tt = t(d)
+    grr = np.sign(np.sin(2 * np.pi * 140 * tt)) * (0.6 + 0.4 * np.sin(2 * np.pi * 30 * tt))
+    save("grr", grr * env(len(tt), 0.01, 0.15), 0.3)
+    # 頭暈（往下晃的音）
+    d = 0.9
+    x = sweep(900, 250, d) * (1 + 0.6 * np.sin(2 * np.pi * 9 * t(d)))
+    save("dizzy", x * env(len(x), 0.01, 0.2), 0.45)
+    # 咬一口
+    parts = [(i * 0.16, lp_noise(0.06, 3) * env(int(SR * 0.06), 0.002, 0.04)) for i in range(3)]
+    save("chomp", mix(parts), 0.6)
+    # 水花／沖水
+    d = 1.2
+    tt = t(d)
+    sp = lp_noise(d, 2) * np.exp(-2.5 * tt)
+    save("splash", sp * env(len(tt), 0.005, 0.3), 0.5)
+    # 搓泡泡
+    d = 0.25
+    sc = lp_noise(d, 6) * (0.5 + 0.5 * np.sin(2 * np.pi * 16 * t(d)))
+    save("scrub", sc * env(int(SR * d), 0.02, 0.08), 0.35)
+    # 泡泡破掉
+    d = 0.09
+    save("bubble", sweep(500, 1600, d) * env(int(SR * d), 0.002, 0.04), 0.5)
+    # 打哈欠
+    d = 1.1
+    x = sweep(420, 300, d, "tri") * (1 + 0.2 * np.sin(2 * np.pi * 5 * t(d)))
+    save("yawn", x * env(len(x), 0.2, 0.4), 0.35)
+    # 肚子咕嚕
+    d = 0.8
+    tt = t(d)
+    gr = lp_noise(d, 80) * (0.5 + 0.5 * np.sin(2 * np.pi * 6 * tt)) + 0.5 * np.sin(2 * np.pi * (60 + 30 * np.sin(2 * np.pi * 3 * tt)) * tt)
+    save("growl", gr * env(len(tt), 0.05, 0.2), 0.4)
+    # 咻（丟出去）
+    d = 0.35
+    wh = lp_noise(d, 4) * np.sin(np.pi * t(d) / d) ** 2
+    save("whoosh", wh, 0.35)
+    # 咚（落地）
+    d = 0.3
+    tt = t(d)
+    th = sweep(160, 50, d) * np.exp(-12 * tt) + lp_noise(d, 20) * np.exp(-30 * tt)
+    save("thud", th, 0.7)
+    # 得到星星
+    save("coin", mix([(0, bell(note(88), 0.3, 9)), (0.07, bell(note(93), 0.5, 6))]), 0.6)
+    # 翻牌
+    d = 0.08
+    save("flip", lp_noise(d, 3) * env(int(SR * d), 0.002, 0.05), 0.4)
+    # 歡呼
+    parts = [(i * 0.07, bell(note(n), 0.6, 4)) for i, n in enumerate([72, 76, 79, 84, 88, 91])]
+    save("cheer", mix(parts), 0.7)
+    # 穿戴
+    save("equip", mix([(0, sweep(600, 1400, 0.12) * env(int(SR * 0.12), 0.003, 0.05)), (0.1, bell(note(96), 0.4, 8))]), 0.5)
+
     # 搖籃曲（布拉姆斯，公有領域）— 音樂盒，約 3/4 拍
     q = 0.42  # 四分音符秒數
     # (MIDI, 拍數)

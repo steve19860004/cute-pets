@@ -66,7 +66,7 @@ import kotlin.random.Random
 private data class FeedEvent(val correct: Boolean, val seq: Int)
 
 @Composable
-fun FeedScreen(game: Game, go: (Screen) -> Unit) {
+fun FeedMatchGame(game: Game, onExit: () -> Unit) {
     val animals = game.repo.animals
     val foods = remember { mutableStateListOf<String>().apply { addAll(animals.map { it.food }.distinct().shuffled()) } }
     val targets = remember { mutableMapOf<String, Rect>() }
@@ -103,7 +103,7 @@ fun FeedScreen(game: Game, go: (Screen) -> Unit) {
         val fy = r.center.y / rootSize.height
         return if (hit.food == food) {
             events[hit.id] = FeedEvent(true, seq)
-            game.progress.addStar()
+            game.progress.addStars(1)
             combo++
             wrong[food] = 0
             hintId = null
@@ -145,9 +145,9 @@ fun FeedScreen(game: Game, go: (Screen) -> Unit) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            RoundButton("🏠", null, Color.White, size = 64.dp) { game.sfx.play("pop"); go(Screen.Home) }
+            RoundButton("⬅️", null, Color.White, size = 64.dp) { game.sfx.play("pop"); onExit() }
             Spacer(Modifier.weight(1f))
-            Text("🍽️ 餵食時間", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFE65100))
+            Text("🍽️ 誰愛吃什麼", fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFFE65100))
             Spacer(Modifier.weight(1f))
             Chip("⭐ ${game.progress.stars}")
         }

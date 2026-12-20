@@ -46,11 +46,25 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
+import kotlin.random.Random
+
+enum class Room(val emoji: String, val label: String) {
+    LIVING("🛋️", "客廳"), KITCHEN("🍽️", "廚房"), BATH("🛁", "浴室"), BED("🛏️", "臥室"), CLOSET("👗", "衣櫥"),
+}
+
+enum class GameKind(val emoji: String, val title: String, val desc: String) {
+    CATCH("🧺", "接食物", "左右移動接住掉下來的食物"),
+    BUBBLE("🫧", "戳泡泡", "泡泡飄上來，快點戳破它"),
+    MEMORY("🃏", "翻牌配對", "翻出兩張一樣的姿勢"),
+    HIDE("🌳", "躲貓貓", "牠躲在哪個草叢裡？"),
+    FEED("🍽️", "誰愛吃什麼", "把食物拖給喜歡吃的朋友"),
+}
 
 sealed interface Screen {
     data object Home : Screen
-    data class Play(val animal: Animal) : Screen
-    data object Feed : Screen
+    data class Pet(val animal: Animal, val room: Room = Room.LIVING) : Screen
+    data class Games(val animal: Animal) : Screen
+    data class Play(val animal: Animal, val kind: GameKind) : Screen
     data object Album : Screen
     data object Parent : Screen
 }
@@ -60,12 +74,13 @@ sealed interface Celebration {
     data object All : Celebration
 }
 
-/** 遊戲共用狀態：素材、進度、音效、特效、解鎖通知 */
+/** 遊戲共用狀態：素材、進度、音效、特效、解鎖通知、每隻寵物的動作引擎 */
 class Game(val repo: Repo, val progress: Progress, val sfx: Sfx) {
     val particles = Particles()
     var banner by mutableStateOf<Pair<Animal, Int>?>(null)
     var bannerSeq by mutableIntStateOf(0)
     var celebrate by mutableStateOf<Celebration?>(null)
+    private val pets = HashMap<String, PetState>()
 
     val total: Int get() = repo.animals.sumOf { it.poseCount }
     val collected: Int get() = repo.animals.sumOf { progress.countFor(it) }
@@ -79,6 +94,126 @@ class Game(val repo: Repo, val progress: Progress, val sfx: Sfx) {
             celebrate = Celebration.All
         } else if (progress.countFor(a) >= a.poseCount) {
             celebrate = Celebration.One(a)
+        }
+    }
+
+    /** 建一隻新的寵物引擎（每個畫面各自一隻，位置互不干擾） */
+    fun newPet(a: Animal, unlockPoses: Boolean = true): PetState = PetState(a, repo).apply {
+        onSound = { name, vol -> sfx.play(name, volume = vol, minGapMs = 120) }
+        if (unlockPoses) onPoseShown = { i -> unlock(a, i) }
+        dressUp(this)
+    }
+
+    /** 主要那隻（客廳、廚房…共用） */
+    fun petFor(a: Animal): PetState = pets.getOrPut(a.id) { newPet(a) }
+
+    fun dressUp(p: PetState) {
+        p.hat = progress.equipped(p.animal, "head")?.let { id -> Wardrobe.byId(id)?.emoji }
+        p.glasses = progress.equipped(p.animal, "face")?.let { id -> Wardrobe.byId(id)?.emoji }
+    }
+
+    fun happyPose(p: PetState): Int =
+        listOf("jump", "heart", "wave", "carrot", "lantern").mapNotNull { p.animal.poseIndex(it) }.random()
+}
+
+/** 客廳的預設反應：摸頭、搔肚子、戳太多會生氣、丟出去會頭暈 */
+class LivingEvents(private val game: Game) : PetEvents() {
+    private val taps = ArrayDeque<Long>()
+    private var rubbing = 0f
+    private var angryUntil = 0L
+
+    override fun onTap(pet: PetState, zone: Zone, nx: Float, ny: Float) {
+        val a = pet.animal
+        val now = System.currentTimeMillis()
+        if (pet.sleeping) {
+            pet.say("噓～睡覺中")
+            return
+        }
+        taps.addLast(now)
+        while (taps.isNotEmpty() && now - taps.first() > 2200) taps.removeFirst()
+        if (taps.size >= 6 || now < angryUntil) {
+            taps.clear()
+            angryUntil = now + 1500
+            game.sfx.play("grr")
+            pet.emote("💢", 2f)
+            pet.say(listOf("不要一直戳我啦！", "哼！生氣了！", "好痛痛～").random())
+            pet.firstRole("sit", "stand")?.let { pet.setPose(it) }
+            pet.lean.kick(8f)
+            game.progress.needs(a).add(f = -3f)
+            return
+        }
+        when (zone) {
+            Zone.HEAD -> {
+                game.sfx.play(a.voice, rate = 1f + Random.nextFloat() * 0.2f)
+                pet.emote("😊")
+                pet.setPose(game.happyPose(pet))
+                pet.burst(listOf("💖", "💗", "💕"), 5)
+            }
+            Zone.BELLY -> {
+                game.sfx.play("giggle")
+                pet.emote("🤭")
+                pet.say("嘻嘻～")
+                pet.firstRole("jump", "wave")?.let { pet.setPose(it) }
+                pet.squash.kick(4f)
+            }
+            Zone.FEET -> {
+                game.sfx.play("boing")
+                pet.say("腳腳好癢！")
+                pet.hop(1.1f)
+            }
+        }
+        game.progress.needs(a).add(f = 1f)
+    }
+
+    override fun onRub(pet: PetState, zone: Zone, nx: Float, ny: Float, dist: Float) {
+        if (pet.sleeping) return
+        val n = game.progress.needs(pet.animal)
+        rubbing += dist
+        when (zone) {
+            Zone.HEAD -> {
+                game.sfx.play("purr", volume = 0.8f, minGapMs = 900)
+                if (rubbing > 0.6f) {
+                    rubbing = 0f
+                    pet.burst(listOf("💖", "💗", "✨"), 3)
+                    pet.emote("😍")
+                    pet.firstRole("heart", "carrot", "lantern", "sit")?.let { pet.setPose(it) }
+                    n.add(f = 2f)
+                }
+            }
+            else -> {
+                game.sfx.play("giggle", minGapMs = 700)
+                pet.squash.kick(2.5f)
+                pet.wobble(0.8f)
+                if (rubbing > 0.6f) {
+                    rubbing = 0f
+                    pet.emote("🤣")
+                    pet.say(listOf("好癢喔～哈哈", "不要搔癢啦～", "咯咯咯～").random(), 1.4f)
+                    pet.firstRole("jump", "wave")?.let { pet.setPose(it) }
+                    n.add(f = 2f)
+                }
+            }
+        }
+    }
+
+    override fun onRubEnd(pet: PetState) { rubbing = 0f }
+
+    override fun onPick(pet: PetState) {
+        if (pet.sleeping) return
+        pet.say(listOf("哇～飛起來了！", "抱抱～", "放我下來啦～").random(), 1.5f)
+        pet.emote("😲", 1.2f)
+    }
+
+    override fun onThrow(pet: PetState, speed: Float) {
+        pet.say("咻～～～", 1f)
+    }
+
+    override fun onLand(pet: PetState, impact: Float) {
+        if (impact > 3.4f) {
+            pet.say("頭好暈～", 2f)
+            game.progress.needs(pet.animal).add(f = -1f)
+        } else {
+            pet.say("再一次！", 1.2f)
+            game.progress.needs(pet.animal).add(f = 2f)
         }
     }
 }
@@ -104,13 +239,20 @@ fun CutePetsApp(act: MainActivity) {
         } else {
             AnimatedContent(
                 targetState = screen,
-                transitionSpec = { fadeIn(tween(300)) togetherWith fadeOut(tween(200)) },
+                transitionSpec = { fadeIn(tween(250)) togetherWith fadeOut(tween(150)) },
+                contentKey = { s ->
+                    when (s) {
+                        is Screen.Pet -> "pet-${s.animal.id}"
+                        else -> s.toString()
+                    }
+                },
                 label = "screen",
             ) { s ->
                 when (s) {
                     Screen.Home -> HomeScreen(game, go)
-                    is Screen.Play -> PlayScreen(game, s.animal, act.appResumed.value, go)
-                    Screen.Feed -> FeedScreen(game, go)
+                    is Screen.Pet -> PetScreen(game, s.animal, s.room, act.appResumed.value, go)
+                    is Screen.Games -> GamesMenu(game, s.animal, go)
+                    is Screen.Play -> MiniGame(game, s.animal, s.kind, go)
                     Screen.Album -> AlbumScreen(game, go)
                     Screen.Parent -> ParentScreen(act, game, go)
                 }

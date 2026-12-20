@@ -203,9 +203,9 @@ fun AlbumScreen(game: Game, go: (Screen) -> Unit) {
 
 private fun hintFor(a: Animal, i: Int): String = when (a.roles[i]) {
     "stand" -> "在首頁點「${a.name}」就會得到！"
-    "sit" -> "陪${a.name}玩，然後等一下下不要點牠～"
-    "sleep" -> "按 🌙 讓${a.name}睡覺覺"
-    else -> "多點點${a.name}，或餵牠吃東西！"
+    "sit" -> "把${a.name}丟到頭暈，或一直戳牠～"
+    "sleep" -> "到臥室按 🌙 讓${a.name}睡覺覺"
+    else -> "在客廳摸摸${a.name}、餵牠吃東西、玩小遊戲！"
 }
 
 @Composable

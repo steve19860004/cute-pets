@@ -30,6 +30,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -76,7 +77,7 @@ fun HomeScreen(game: Game, go: (Screen) -> Unit) {
                 Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     row.forEachIndexed { c, a ->
                         AnimalCard(game, a, phase = (r * 2 + c) * 0.25f, modifier = Modifier.weight(1f)) {
-                            go(Screen.Play(a))
+                            go(Screen.Pet(a))
                         }
                     }
                     if (row.size == 1) Spacer(Modifier.weight(1f))
@@ -85,8 +86,8 @@ fun HomeScreen(game: Game, go: (Screen) -> Unit) {
         }
         Spacer(Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(28.dp)) {
-            RoundButton("🍽️", "餵食遊戲", Color(0xFFFFCC80), size = 92.dp) {
-                game.sfx.play("pop"); go(Screen.Feed)
+            RoundButton("🎮", "小遊戲", Color(0xFFFFCC80), size = 92.dp) {
+                game.sfx.play("pop"); go(Screen.Games(animals.first()))
             }
             RoundButton("📖", "收集冊 ${game.collected}/${game.total}", Color(0xFFB2EBF2), size = 92.dp) {
                 game.sfx.play("pop"); go(Screen.Album)
@@ -113,15 +114,21 @@ private fun Title() {
 @Composable
 private fun AnimalCard(game: Game, a: Animal, phase: Float, modifier: Modifier, onGo: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val jump = remember { Animatable(0f) }
-    val inf = rememberInfiniteTransition(label = "bob")
-    val bob by inf.animateFloat(
-        0f, 1f,
-        infiniteRepeatable(tween(1400 + (phase * 400).toInt()), RepeatMode.Reverse),
-        label = "bob",
-    )
+    val pet = remember(a) { game.newPet(a, unlockPoses = false).apply { wander = false } }
+    LaunchedEffect(a, game.progress.equipSeq) { game.dressUp(pet) }
+    // 每隻偶爾自己動一下，看起來是活的
+    LaunchedEffect(a) {
+        delay((phase * 4000).toLong() + 1500)
+        while (true) {
+            when (Random.nextInt(3)) {
+                0 -> pet.hop(0.6f)
+                1 -> pet.lean.kick(if (Random.nextBoolean()) 4f else -4f)
+                else -> pet.squash.kick(2.5f)
+            }
+            delay(2500L + Random.nextLong(3500L))
+        }
+    }
     val busy = remember { booleanArrayOf(false) }
-    val stand = a.poseIndex("stand") ?: 0
     Box(
         modifier
             .aspectRatio(0.82f)
@@ -135,34 +142,18 @@ private fun AnimalCard(game: Game, a: Animal, phase: Float, modifier: Modifier, 
                 if (busy[0]) return@clickable
                 busy[0] = true
                 game.sfx.play(a.voice, rate = 0.95f + Random.nextFloat() * 0.2f)
-                game.sfx.play("boing", volume = 0.6f)
+                pet.hop(1.3f)
+                pet.burst(listOf("💖", "✨"), 5)
                 scope.launch {
-                    jump.animateTo(1f, tween(220))
-                    jump.animateTo(0f, spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow))
-                }
-                scope.launch {
-                    delay(650)
-                    game.unlock(a, stand)
+                    delay(700)
+                    game.unlock(a, a.stand)
                     onGo()
                     busy[0] = false
                 }
             },
         contentAlignment = Alignment.BottomCenter,
     ) {
-        Image(
-            game.repo.pose(a, stand), a.name,
-            contentScale = ContentScale.Fit,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 44.dp)
-                .graphicsLayer {
-                    translationY = -bob * 10f - jump.value * 140f
-                    rotationZ = (bob - 0.5f) * 4f
-                    val sq = 1f + jump.value * 0.08f
-                    scaleX = 2f - sq
-                    scaleY = sq
-                },
-        )
+        PetView(pet, 220.dp, Modifier.fillMaxSize().padding(bottom = 40.dp, top = 6.dp), interactive = false)
         Text(
             a.name, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Ink,
             modifier = Modifier.padding(bottom = 8.dp),
