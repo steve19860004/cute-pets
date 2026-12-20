@@ -1,0 +1,9 @@
+{
+  "name": "嚕嚕鼠",
+  "order": 3,
+  "food": "cheese",
+  "color": "#BCAAA4",
+  "voice": "voice_mouse",
+  "poses": ["stand", "sit", "wave", "eat", "sleep", "hold"],
+  "poseNames": ["站好好", "坐坐", "揮揮手", "啃蘿蔔", "睡覺覺", "提燈燈"]
+}

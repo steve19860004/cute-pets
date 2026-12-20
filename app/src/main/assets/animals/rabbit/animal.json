@@ -1,0 +1,9 @@
+{
+  "name": "粉紅兔",
+  "order": 2,
+  "food": "carrot",
+  "color": "#F48FB1",
+  "voice": "voice_rabbit",
+  "poses": ["stand", "sit", "wave", "jump", "sleep", "hold"],
+  "poseNames": ["站好好", "坐坐", "揮揮手", "跳跳", "睡覺覺", "抱蘿蔔"]
+}

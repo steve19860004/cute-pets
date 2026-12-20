@@ -1,0 +1,9 @@
+{
+  "name": "小紫貓",
+  "order": 1,
+  "food": "fish",
+  "color": "#B39DDB",
+  "voice": "voice_kitten",
+  "poses": ["stand", "sit", "wave", "jump", "sleep", "hold"],
+  "poseNames": ["站好好", "坐坐", "揮揮手", "跳跳", "睡覺覺", "抱愛心"]
+}

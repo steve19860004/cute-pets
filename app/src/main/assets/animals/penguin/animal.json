@@ -1,0 +1,9 @@
+{
+  "name": "胖企鵝",
+  "order": 4,
+  "food": "ice",
+  "color": "#81D4FA",
+  "voice": "voice_penguin",
+  "poses": ["stand", "sit", "wave", "jump", "sleep", "hold"],
+  "poseNames": ["站好好", "坐坐", "揮揮手", "跳跳", "睡覺覺", "抱愛心"]
+}
