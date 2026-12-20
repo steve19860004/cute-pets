@@ -276,7 +276,7 @@ private fun Kitchen(game: Game, pet: PetState, needs: Needs, living: LivingEvent
     val scope = rememberCoroutineScope()
     var eating by remember { mutableStateOf(false) }
     val a = pet.animal
-    val foods = remember(a) { (listOf(a.food) + Foods.all.filter { it != a.food }.shuffled().take(5)).shuffled() }
+    val foods = remember(a) { (listOf(a.food) + Foods.all.filter { it != a.food }.shuffled().take(4)).shuffled() }
 
     fun eat(food: String): Boolean {
         if (eating) return false
@@ -334,12 +334,11 @@ private fun Kitchen(game: Game, pet: PetState, needs: Needs, living: LivingEvent
             Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 12.dp, vertical = 18.dp),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+                .padding(horizontal = 8.dp, vertical = 20.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
             for (f in foods) {
-                DragToken(Foods.emoji(f), onTap = {
+                DragToken(Foods.emoji(f), size = 62.dp, onTap = {
                     game.sfx.play("pop")
                     pet.say("拖過來給我吃～")
                 }) { root ->
