@@ -102,6 +102,8 @@ fun ParentScreen(act: MainActivity, game: Game, go: (Screen) -> Unit) {
             Spacer(Modifier.height(8.dp))
             BigTextButton("☕ 支持開發（贊助）", Color(0xFFFFF59D), Modifier.fillMaxWidth()) { act.openUrl(SUPPORT_URL) }
             Spacer(Modifier.height(8.dp))
+            BigTextButton("🛟 黑盒子（被系統關掉的紀錄）", Color(0xFFE8F5E9), Modifier.fillMaxWidth()) { tw.local.blackbox.BlackBox.open(act) }
+            Spacer(Modifier.height(8.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 BigTextButton("🐞 回報 bug", Color(0xFFE1F5FE), Modifier.weight(1f)) { act.openUrl(ISSUE_URL + "bug.yml") }
                 BigTextButton("💡 提功能建議", Color(0xFFF3E5F5), Modifier.weight(1f)) { act.openUrl(ISSUE_URL + "feature.yml") }
