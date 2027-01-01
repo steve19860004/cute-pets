@@ -15,6 +15,13 @@ private const val BASE = "https://appassets.androidplatform.net/"
 private class CareBridge(val view: WebView, val initial: String, val records: String, val receive: (String) -> Unit) {
     @JavascriptInterface fun collection(): String = records
     @JavascriptInterface fun outfit(): String = initial
+    private val prizes = view.context.getSharedPreferences("progress", android.content.Context.MODE_PRIVATE)
+    @JavascriptInterface fun trail(): String = prizes.getString("eq_trail_v1", "") ?: ""
+    @JavascriptInterface fun saveTrail(bits: String) {
+        if (active && bits.matches(Regex("[01]{22}"))) {
+            prizes.edit().putString("eq_trail_v1", bits).apply()
+        }
+    }
     @Volatile var active = true
     @JavascriptInterface fun signal(event: String) {
         view.post { if (active && view.isAttachedToWindow) receive(event) }

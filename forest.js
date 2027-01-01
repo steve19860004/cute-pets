@@ -436,10 +436,11 @@ function dress(){
  model?.traverse(m=>{
  if(!m.isMesh)return
  let j=['Hat','Bow','Frame','Coat|Collar|Button'].findIndex(x=>new RegExp('^('+x+')').test(m.name))
- if(j>=0)m.visible=!!gear[j]
+ if(j>=0)m.visible=!!gear[j]&&(j!==0||!crowned())
  if(/^Fur(Body|Bib)/.test(m.name))m.visible=true
  if(/^Coat|^HatBeret/.test(m.name))m.material.color.set(colors[dye])
  })
+ showCrown()
 }
 async function load(i){
  changeZoom(false);let key=++token;idx=i;window.ready='';angle=look=gaze=0;action='';asleep=false;soap=0;drag=null
@@ -461,6 +462,7 @@ async function load(i){
  bindCoat(gltf,data);addLids(joints.EyeL);addLids(joints.EyeR);dress();ui();window.ready=id
 }
 function event(name){
+ if(page==="home"&&!portrait)recordWish(name)
  native?.signal(name)
  if(!native&&page==='home'){
  const k=({laugh:1,wave:2,jump:3,sleep:4,love:5})[name]
@@ -491,6 +493,7 @@ lens.onpointerdown=e=>e.stopPropagation()
 lens.onpointerup=e=>e.stopPropagation()
 lens.onclick=()=>{if(!asleep)action='';angle=close?-.34:-.23;changeZoom(!close)}
 function ui(){
+ updateWish()
  lens.hidden=portrait||page==='play'||(page==='home'&&![0,4].includes(room))
  if(page!=='home'){if(page==='play')report();else specialUI();return}
  if(!native)buttons('pets',names,j=>load(j).catch(fail),j=>idx===j)
@@ -506,11 +509,12 @@ function ui(){
  if(room===2){if(!j)wash();else if(soap){soap=0;play('rinse','✨');ui()}else hint.textContent='先搓點泡泡吧'}
  if(room===3){asleep=!asleep;play(asleep?'sleep':'wake',asleep?'💤':'🌞');ui()}
  if(room===4){
+ if(j===0||j===5)setBit(idx*4+3,false)
  if(j<4)gear[j]=!gear[j];else if(j===4){dye=(dye+1)%4;gear[3]=true}else gear=[]
  if(native?.outfit)event('style'+[0,1,2,3].map(i=>gear[i]?1:0).join('')+dye);else try{localStorage.setItem('forest'+idx,JSON.stringify({gear,dye}))}catch{}
  dress();play('wear','✨');ui()
  }
- },j=>room===4&&!!gear[j])
+ },j=>room===4&&!!gear[j]&&(j!==0||!crowned()))
  if(room===1)Array.from($('tools').children).forEach((b,j)=>{
  b.style.fontSize='26px';b.style.touchAction='none'
  let ghost
@@ -814,7 +818,7 @@ function frame(now){
 }
 function fail(e){console.error(e);hint.textContent='模型載入失敗，請切換經典模式'}
 const draw=Math.random.bind(Math)
-const modes=['接食物','戳泡泡','翻牌配對','躲貓貓','誰愛吃什麼']
+const modes=['接食物','戳泡泡','翻牌配對','躲貓貓','誰愛吃什麼','記腳印']
 const poseNames=['站好好','坐坐','揮手','跳跳','睡覺','抱愛心']
 const currentMode=location.hash.split('/')[1]||'home'
 let page=currentMode,activity=-1,pose=0,elapsed=0,score=0,goal=0,lock=0,first=null,slot=0,basket,drop,selected=null,targets=[],rewarded=false,turn=0,held=false
@@ -876,8 +880,8 @@ function specialUI(){
  buttons('rooms',native?['回到小屋']:['回小屋','圖鑑','遊戲'],j=>{if(native)event('return'+idx);else switchTo(['home','album','games'][j])},j=>!native&&page===['home','album','games'][j])
  if(page==='album')albumButtons()
  else{
- hint.textContent='和'+names[idx]+'一起玩'
- buttons('tools',modes,startGame,()=>false)
+ hint.textContent=names[idx]+' · 遊戲獎章 '+bits.slice(16).filter(Boolean).length+' / 6'
+ buttons('tools',modes.map((m,i)=>bits[16+i]?'✓ '+m:m),startGame,()=>false)
  }
 }
 function unit(x,y,z=0){
@@ -887,11 +891,11 @@ function startGame(i){
  lens.hidden=true;changeZoom(false)
  if(!model)return
  dispose(board);page='play';activity=i;elapsed=score=lock=turn=0;first=selected=null;rewarded=held=false;targets=[];angle=0;action='';drag=null
- goal=[5,8,3,3,4][i]
+ updateWish();goal=[5,8,3,3,4,3][i]
  $('pets').replaceChildren()
  buttons('rooms',['‹ 選遊戲','重新玩'],j=>{if(model)j?startGame(i):switchTo('games')},()=>false)
  $('tools').replaceChildren()
- home.visible=false;scene.background=new T.Color([0xb0ddcf,0x92d6eb,0xfbd9ae,0xa9daca,0xffdeb8][i])
+ home.visible=false;scene.background=new T.Color([0xb0ddcf,0x92d6eb,0xfbd9ae,0xa9daca,0xffdeb8,0xbfcfea][i])
  root.visible=i!==2
  for(let q of [-1,1]){
    for(let j=-1;j<=1;j++)shape(0xfff9e9,q*1.78+j*.321,2.26-.098*Math.abs(j),-2.9,.45,.263-.06*Math.abs(j),.157,-1,board)
@@ -937,6 +941,8 @@ function startGame(i){
  for(let q of [-1,1])shape(0xffbd5b,q*.212,.149*q,.363,.075,.075,.043,-1,o)
  targets.push(o)
  }
+ }else if(i===5){
+ setupMemory()
  }else{
  for(let j=0;j<4;j++){
  let o=unit((j-1.5)*.922,-1.53,1.5)
@@ -947,13 +953,14 @@ function startGame(i){
  report()
 }
 function report(msg){
+ if(activity===5)return
  hint.textContent=(msg||['拖動籃子接住食物','點破所有泡泡','找出相同的食物','哪叢葉子在動？','把最愛的食物拖給'+names[idx]][activity])+'　'+score+' / '+goal
 }
 function point(){
  score++;event('pop')
  if(score<goal){report();return}
- rewarded=true;hint.textContent='完成了！  ⭐ +3';event('won')
- obtain(idx,[2,5,1,3,5][activity])
+ setBit(16+activity,true);rewarded=true;hint.textContent='完成了！  ⭐ +3';event('won')
+ obtain(idx,[2,5,1,3,5,2][activity])
  if(activity===4)for(let k=0;k<4;k++)obtain(k,5)
  if(activity===4)obtain(2,3)
  buttons('tools',['再玩一次','選遊戲'],j=>j?switchTo('games'):startGame(activity),()=>false)
@@ -985,6 +992,7 @@ function boardTouch(e,phase){
  ray.setFromCamera({x:x/joy.right,y:y/joy.top},joy)
  const o=targets.find(g=>g.visible&&ray.intersectObject(g,true).length)
  if(!o)return
+ if(activity===5)return tapMemory(targets.indexOf(o))
  if(activity===1){o.visible=false;point()}
  if(activity===2&&!o.userData.up){
  o.userData.up=true
@@ -1010,6 +1018,7 @@ function tickBoard(dt){
  }
  }
  const t=elapsed
+ if(activity===5)return tickMemory(dt)
  let scale=[.365,.34,0,.354,.832][activity]
  root.scale.setScalar(scale*(idx===1?.85:1))
  root.position.set(0,[-1.669,-2.14,0,-.92,-.799][activity],0)
@@ -1048,6 +1057,121 @@ function albumTick(){
  }
 }
 
+
+// Four bits per pet (three wishes and crown), then six permanent arcade stamps.
+let bits=Array(22).fill(false),prizeTimer
+try{
+ const stored=native?.trail?native.trail():localStorage.getItem('petTrail1')
+ if(/^[01]{22}$/.test(stored))bits=stored.split('').map(x=>x==='1')
+}catch{}
+function setBit(i,on){
+ if(bits[i]===on)return
+ bits[i]=on
+ const data=bits.map(Number).join('')
+ try{if(native?.saveTrail)native.saveTrail(data);else localStorage.setItem('petTrail1',data)}catch{}
+}
+const wish=$('wish'),panel=$('wishes')
+const countWishes=()=>bits.slice(idx*4,idx*4+3).filter(Boolean).length
+const crowned=()=>bits[idx*4+3]&&countWishes()===3
+function updateWish(){
+ wish.hidden=portrait||page!=='home'
+ wish.textContent=(countWishes()===3?'👑 ':'🐾 ')+'心願 '+countWishes()+'/3'
+}
+function tasks(){
+ return [[['love','摸摸我的頭'],['jump','陪我跳跳'],['wave','跟我招手'],['run','陪我快走']][idx],['favorite','餵我吃最愛的 '+treats[idx]],['rinse','抹泡泡，再沖水']]
+}
+for(const e of ['pointerdown','pointerup','pointermove'])wish.addEventListener(e,x=>x.stopPropagation())
+wish.onclick=()=>{
+ if(!model)return
+ panel.replaceChildren()
+ const title=document.createElement('h3')
+ title.textContent=names[idx]+'的小心願 · '+countWishes()+'/3'
+ panel.append(title)
+ function row(label,fn){
+  const b=document.createElement('button');b.textContent=label
+  b.onclick=()=>{panel.close();fn?.()};panel.append(b)
+ }
+ tasks().forEach(([key,label],i)=>row((bits[idx*4+i]?'✓  ':'○  ')+label+'  ›',()=>{change(i);hint.textContent=label}))
+ if(countWishes()===3)row(crowned()?'👑 摘下皇冠':'👑 戴上皇冠',()=>{setBit(idx*4+3,!crowned());dress();ui()})
+ else panel.append('完成三個心願，獲得專屬皇冠')
+ row('回到小屋')
+ panel.showModal()
+}
+function recordWish(name){
+ const i=tasks().findIndex(([key])=>key===name)
+ if(i<0||bits[idx*4+i])return
+ setBit(idx*4+i,true)
+ const won=countWishes()===3
+ if(won){setBit(idx*4+3,true);dress()}
+ updateWish()
+ const toast=$('prize')
+ toast.textContent=won?'👑 '+names[idx]+' 獲得專屬皇冠！':'心願達成！ '+countWishes()+' / 3'
+ toast.hidden=false;clearTimeout(prizeTimer);prizeTimer=setTimeout(()=>toast.hidden=true,2400)
+}
+function showCrown(){
+ const head=joints.Head
+ if(!head)return
+ let group=head.getObjectByName('WishCrown')
+ if(group)group.visible=crowned()
+ if(!crowned()||group)return
+ group=new T.Group();group.name='WishCrown';head.add(group)
+ group.position.set(0,1.54,idx===1?.43:.23)
+ const gold=new T.MeshStandardMaterial({color:0xffbf39,metalness:.24,roughness:.32})
+ group.add(new T.Mesh(new T.CylinderGeometry(.314,.277,.15,24),gold))
+ for(let n=0;n<6;n++){
+  const a=n*Math.PI/3,x=.263*Math.sin(a),z=.263*Math.cos(a)
+  const spike=new T.Mesh(new T.ConeGeometry(.135,.24,5),gold)
+  spike.position.set(x,.16,z);group.add(spike)
+  shape(0xfff0a1,x,.28,z,.04,.04,.04,-1,group)
+ }
+ shape([0x9156e9,0xff527c,0x17c094,0x2384ef][idx],0,.036,.312,.084,.098,.052,-1,group)
+}
+
+let hopX=0,sequence,cursor,demoTime,flashIndex,flashTime
+function setupMemory(){
+ hopX=0
+ for(let i=0;i<3;i++){
+  const pad=unit((i-1)*1.24,-.94,1)
+  shape([0xda5976,0x238d86,0x7460c6][i],0,0,0,.516,.516,.16,-1,pad)
+  shape(0xfff7de,0,-.117,.155,.22,.16,.056,-1,pad)
+  for(let j=-1;j<=1;j++)shape(0xfff7de,j*.187,.21-.073*Math.abs(j),.151,.072,.095,.05,-1,pad)
+  targets.push(pad)
+ }
+ buttons('tools',['再看一次'],()=>demo(false),()=>false)
+ demo(true)
+}
+function demo(fresh,wrong=false){
+ if(fresh){
+  sequence=[Math.floor(draw()*3)]
+  while(sequence.length<score+2)sequence.push((sequence[sequence.length-1]+1+Math.floor(draw()*2))%3)
+ }
+ cursor=0;flashTime=0;demoTime=elapsed+.68
+ hint.textContent=wrong?'差一點！再看一次':'第 '+(score+1)+' 關 · 先看腳印'
+}
+function tapMemory(i){
+ if(demoTime!==null||rewarded)return
+ if(sequence[cursor]!==i)return demo(false,true)
+ flashIndex=i;flashTime=elapsed+.27
+ if(++cursor===sequence.length){point();if(!rewarded)demo(true)}
+ else hint.textContent='換你點 '+cursor+' / '+sequence.length
+}
+function tickMemory(dt){
+ let lit=elapsed<flashTime?flashIndex:-1
+ if(demoTime!==null){
+  const t=(elapsed-demoTime)/.85
+  if(t>=sequence.length){demoTime=null;hint.textContent='換你點 0 / '+sequence.length}
+  else if(t>=0&&t%1<.73)lit=sequence[Math.floor(t)]
+ }
+ targets.forEach((o,i)=>{
+  o.scale.setScalar(lit===i?1.17:1)
+  o.children[0].material.emissive.setHex(lit===i?0xffab27:0)
+ })
+ root.scale.setScalar(.63)
+ const dest=lit<0?0:(lit-1)*1.13
+ hopX+=(dest-hopX)*(1-Math.exp(-13*dt))
+ const lift=Math.min(1,Math.abs(dest-hopX))
+ root.position.set(hopX,-.15+.26*Math.sin(Math.PI*lift)+(lit>=0?.08:0),0)
+}
 build();load(Math.max(0,ids.indexOf(location.hash.slice(1).split('/')[0]))).catch(fail);requestAnimationFrame(frame)
 
 

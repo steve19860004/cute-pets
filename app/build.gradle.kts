@@ -20,8 +20,8 @@ android {
         applicationId = "tw.local.cutepets"
         minSdk = 24
         targetSdk = 34
-        versionCode = 16
-        versionName = "3.9.1"
+        versionCode = 17
+        versionName = "4.0.0"
     }
 
     signingConfigs {

@@ -35,3 +35,8 @@ gradle assembleDebug
 - blender -b -P art/build.py 從程式重新建立所有模型並覆寫 blend 和 GLB，修改前另存手工編輯的檔案。
 - 修改 forest.js 或模型後執行 npm install 和 npm run build。輸出 game.js 和 Forest.html。需要 Chrome，執行 npm test、node pets-test.cjs、node quality-test.cjs 和 node performance.cjs。showcase.cjs 可將 24 fps 預覽畫格輸出至 ../frames。node stride.cjs 會將步態畫格輸出至 ../stride。
 - 以桌面 Chrome 模擬 Android 事件。RTX 4060、390×780 CSS 像素、2 倍像素比的四隻動物全身、特寫、換裝各約 60 fps。低幀率會自動降低畫素密度和毛流量，最低檔關閉動態陰影。未實測 Android 手機幀率、記憶體、發熱與存檔。需要支援 WebGL 的 WebView。角度極端時毛絲與配件可能交疊。
+
+## 4.0.0 心願與記腳印
+
+小屋左上方可以查看心願及切換皇冠。每隻寵物可獨立完成三個心願。小遊戲選單會標記已通關的遊戲。記腳印依序挑戰 2、3、4 步，失誤可重看，全部完成後發一次通關獎勵。
+使用 node trail-test.cjs 驗證任務、重載、錯誤重播、三關與獎章。Android 使用 progress 的 eq_trail_v1，網頁版用 petTrail1，各自保存。
