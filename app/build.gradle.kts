@@ -8,16 +8,20 @@ plugins {
 
 val ksB64: String? = System.getenv("SIGNING_KEYSTORE_B64")?.takeIf { it.isNotBlank() }
 
+if (System.getenv("GITHUB_ACTIONS") == "true" && gradle.startParameter.taskNames.any { it.contains("release", ignoreCase = true) }) {
+    require(ksB64 != null) { "Missing release signing key" }
+}
+
 android {
     namespace = "tw.local.cutepets"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "tw.local.cutepets"
         minSdk = 24
         targetSdk = 34
-        versionCode = 4
-        versionName = "2.1.0"
+        versionCode = 15
+        versionName = "3.9.0"
     }
 
     signingConfigs {
@@ -34,6 +38,7 @@ android {
     }
 
     buildTypes {
+        debug { applicationIdSuffix = ".studio" }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
@@ -60,3 +65,5 @@ dependencies {
     implementation("androidx.activity:activity-compose:1.9.2")
     implementation("androidx.core:core-ktx:1.13.1")
 }
+
+

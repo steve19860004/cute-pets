@@ -1,0 +1,12 @@
+{
+  "private": true,
+  "scripts": {
+    "build": "node build.cjs",
+    "test": "node studio-test.cjs && node arcade-test.cjs"
+  },
+  "dependencies": {
+    "three": "0.160.0",
+    "esbuild": "0.28.2",
+    "playwright": "1.66.1"
+  }
+}

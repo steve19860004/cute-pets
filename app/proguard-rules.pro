@@ -1,1 +1,3 @@
-# 預設規則即可
+-keepclassmembers class tw.local.cutepets.CareBridge {
+    @android.webkit.JavascriptInterface <methods>;
+}

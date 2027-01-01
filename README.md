@@ -6,6 +6,14 @@
 
 ---
 
+## 3.9.0 · 3D 樂園
+
+[圖文介紹和遊戲影片](https://steve19860004.github.io/timeline-macrodroid-guide/cutepets.html) · [3D 模型產生、建置與測試](STUDIO.md)
+
+在首頁選幼貓、兔子、老鼠或企鵝，進入 3D 客廳。左右滑動轉身，按特寫看表情，摸小腳讓牠跳起來。也可以打開衣櫥搭配帽子、眼鏡、領結與上衣。首頁的小遊戲與收集冊也改成 3D。按「經典版」可回到原有房間，兩套衣櫥的搭配分開保存。
+
+正式 Android 套件為 tw.local.cutepets，最低 Android 7.0。3D 功能需要支援 WebGL 2 的 Android System WebView。程式與 GLB 模型均隨 APK 提供。Blender 編輯檔可依 STUDIO.md 從 art/build.py 產生。
+
 ## 怎麼安裝
 
 1. 用手機打開上面的下載連結，下載 `CutePets.apk`。

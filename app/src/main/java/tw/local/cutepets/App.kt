@@ -253,9 +253,9 @@ fun CutePetsApp(act: MainActivity) {
                 when (s) {
                     Screen.Home -> HomeScreen(game, go)
                     is Screen.Pet -> PetScreen(game, s.animal, s.room, act.appResumed.value, go)
-                    is Screen.Games -> GamesMenu(game, s.animal, go)
-                    is Screen.Play -> MiniGame(game, s.animal, s.kind, go)
-                    Screen.Album -> AlbumScreen(game, go)
+                    is Screen.Games -> Explore(game,s.animal,"games",act.appResumed.value,go)
+                    is Screen.Play -> Explore(game,s.animal,"games",act.appResumed.value,go)
+                    Screen.Album -> Explore(game,game.repo.animals.first(),"album",act.appResumed.value,go)
                     Screen.Parent -> ParentScreen(act, game, go)
                 }
             }
@@ -293,7 +293,7 @@ private fun UnlockBanner(game: Game, modifier: Modifier) {
                     .padding(horizontal = 16.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Image(game.repo.thumb(a, i), null, Modifier.size(72.dp))
+                Image(game.repo.optionalImage("studio/${a.id}.webp") ?: game.repo.thumb(a, i), null, Modifier.size(72.dp))
                 Column(Modifier.padding(start = 10.dp)) {
                     Text("✨ 新貼紙！", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Color(0xFFE91E63))
                     Text("${a.name}・${a.poseName(i)}", fontSize = 24.sp, fontWeight = FontWeight.Bold, color = Ink)
@@ -372,7 +372,7 @@ private fun CelebrationOverlay(game: Game, c: Celebration, onClose: () -> Unit) 
                 dancers.forEachIndexed { k, (a, i) ->
                     val phase = if (k % 2 == 0) t else 1f - t
                     Image(
-                        game.repo.pose(a, i), a.name,
+                        game.repo.optionalImage("studio/${a.id}.webp") ?: game.repo.pose(a, i), a.name,
                         Modifier
                             .size(if (dancers.size > 2) 76.dp else 120.dp)
                             .graphicsLayer {

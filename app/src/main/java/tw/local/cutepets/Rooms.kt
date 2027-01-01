@@ -101,7 +101,25 @@ fun PetScreen(game: Game, a: Animal, room: Room, resumed: Boolean, go: (Screen) 
         }
     }
     DisposableEffect(a) { onDispose { game.progress.saveNeeds(needs) } }
-
+    val studio = remember(a) { androidx.compose.runtime.mutableStateOf(
+        room == Room.LIVING && a.id in listOf("kitten","rabbit","mouse","penguin")
+    ) }
+    if (studio.value) {
+        androidx.activity.compose.BackHandler { go(Screen.Home) }
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal=6.dp), horizontalArrangement=Arrangement.SpaceEvenly,
+                verticalAlignment=Alignment.CenterVertically) {
+                RoundButton("🏠", null, Color.White, size=48.dp) { go(Screen.Home) }
+                androidx.compose.material3.TextButton(onClick={ studio.value=false }) { Text("經典版") }
+                Chip("⭐ ${game.progress.stars}", size=16.sp)
+                RoundButton("📖", null, Color.White, size=48.dp) { go(Screen.Album) }
+                RoundButton("🎮", null, Color.White, size=48.dp) { go(Screen.Games(a)) }
+            }
+            NeedsBar(needs)
+            Box(Modifier.weight(1f).fillMaxWidth()) { Studio(a,game,resumed) }
+        }
+        return
+    }
     Column(
         Modifier
             .fillMaxSize()
@@ -128,6 +146,12 @@ fun PetScreen(game: Game, a: Animal, room: Room, resumed: Boolean, go: (Screen) 
                 Room.BATH -> Bath(game, pet, needs)
                 Room.BED -> Bedroom(game, pet, needs, resumed, living)
                 Room.CLOSET -> Closet(game, pet, living)
+            }
+            if (room == Room.LIVING && a.id in listOf("kitten","rabbit","mouse","penguin")) {
+                androidx.compose.material3.Button(
+                    onClick = { studio.value = true },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                ) { Text("3D 樂園") }
             }
         }
         Row(
@@ -743,3 +767,4 @@ private fun Closet(game: Game, pet: PetState, living: LivingEvents) {
         }
     }
 }
+

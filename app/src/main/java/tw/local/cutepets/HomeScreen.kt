@@ -154,7 +154,12 @@ private fun AnimalCard(game: Game, a: Animal, phase: Float, modifier: Modifier, 
             },
         contentAlignment = Alignment.BottomCenter,
     ) {
-        PetView(pet, 220.dp, Modifier.fillMaxSize().padding(bottom = 40.dp, top = 6.dp), interactive = false)
+        val portrait = game.repo.optionalImage("studio/${a.id}.webp")
+        if (portrait != null) {
+            val motion = rememberInfiniteTransition(label="portrait")
+            val breath by motion.animateFloat(0.97f,1.02f,infiniteRepeatable(tween(1600+(phase*750).toInt()),RepeatMode.Reverse),label="breath")
+            Image(portrait,a.name,Modifier.fillMaxSize().padding(bottom=40.dp,top=6.dp).graphicsLayer { scaleY=breath; rotationZ=(breath-1f)*36 },contentScale=ContentScale.Fit)
+        } else PetView(pet, 220.dp, Modifier.fillMaxSize().padding(bottom = 40.dp, top = 6.dp), interactive = false)
         Text(
             a.name, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, color = Ink,
             modifier = Modifier.padding(bottom = 8.dp),
