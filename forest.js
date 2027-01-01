@@ -10,7 +10,17 @@ catch(e){hint.textContent='無法啟動 WebGL，請使用經典模式';throw e}
 R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap
 stage.prepend(R.domElement)
 const portrait=location.search.includes('portrait'); if(portrait){document.body.style.background='transparent';stage.style.background='transparent';for(let e of ['pets','rooms','tools','hint'])$(e).style.display='none'}
+// Some Android WebViews report a zero CSS viewport during Compose's initial measure.
+function syncViewport(){
+ const h=window.innerHeight || document.documentElement.clientHeight
+ if(h>0 && document.body.style.height!==h+'px') document.body.style.height=h+'px'
+}
+window.addEventListener('resize',syncViewport)
+window.visualViewport?.addEventListener('resize',syncViewport)
+window.addEventListener('pageshow',syncViewport)
+syncViewport()
 function resize(){
+ syncViewport()
  const w=Math.max(1,stage.clientWidth),h=Math.max(1,stage.clientHeight),y=Math.max(2.21,1.81*h/w)
  Object.assign(cam,{top:y,bottom:-y,left:-y*w/h,right:y*w/h});cam.updateProjectionMatrix()
  R.setPixelRatio(Math.min(devicePixelRatio,[1,1.45,2][quality]));R.setSize(w,h)
