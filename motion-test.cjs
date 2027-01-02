@@ -5,7 +5,7 @@ try {
  const page=await browser.newPage({viewport:{width:390,height:780}})
  const errors=[]
  page.on('pageerror',e=>{console.log(e.message);errors.push(e.message)})
- const source=fs.readFileSync('forest.js','utf8').replace("R.render(scene,page==='play'?joy:cam);",`
+ const source=fs.readFileSync('forest.js','utf8').replace("R.render(scene,zone>=0?chase:page==='play'?joy:cam);",`
  if(model){
   root.updateMatrixWorld(true)
   window.sample={root:root.position.toArray(),head:joints.Head.matrixWorld.elements.slice(),rib:joints.Chest.scale.x}
