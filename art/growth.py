@@ -12,6 +12,53 @@ profiles={
  'mouse':[(.93,.98,-.021,1.035,.97,.89),(1,1,0,1,1,1),(1.16,1.06,.039,.955,1.04,1.17)],
  'penguin':[(.94,1.03,0,1.04,.91,.95),(1,1,0,1,1,1),(1.07,.98,0,.932,1.14,1.1)]
 }
+from math import sin,cos,atan2
+b.context.preferences.filepaths.save_version=0
+def groom_stage(rig,species,age):
+ # Short down below longer guard hairs. Keep the roots and existing skin binding.
+ coat={'kitten':1.12,'rabbit':1.18,'mouse':1.035,'penguin':.96}[species]*[1.06,1,.95][age]
+ curl={'kitten':.108,'rabbit':.138,'mouse':.061,'penguin':.073}[species]
+ eye=[1.018,1,.985][age]
+ for obj in b.data.objects:
+  if obj.name.startswith('Groom_Fur'):
+   face=obj.name.startswith('Groom_FurFace')
+   if not face and obj.name!='Groom_FurBody':continue
+   for n,spline in enumerate(obj.data.splines):
+    r,m,t=spline.points
+    base=r.co.xyz
+    axis=t.co.xyz-base
+    gain=(1+(coat-1)*(.55 if face else 1))*(1+.075*sin(n*17.73)+(.24 if n%17==0 else 0))
+    flow=sin(21*base.x+14*base.z+4*sin(11*base.y))
+    bend=Vector((flow,-.24*flow,-.66))*axis.length*curl
+    t.co=(*(base+axis*gain+bend),1)
+    m.co=(*(base+(m.co.xyz-base)*gain+bend*.19),1)
+    r.radius*=.9;m.radius*=.79;t.radius*=.42
+  if obj.name.startswith('Iris'):
+   attr=obj.data.color_attributes.get('Iridescence')
+   if attr:
+    for v in obj.data.vertices:
+     angle=atan2(v.co.z,v.co.x)
+     color=attr.data[v.index].color
+     f=.96+.126*sin(angle*56+v.co.length*41)+.084*sin(angle*97)
+     color[:]=[color[0]*f*1.07,color[1]*f,color[2]*f*.93,1]
+   for slot in obj.material_slots:
+    if not slot.material:continue
+    mat=slot.material.copy();slot.material=mat
+    if mat.use_nodes:
+     for node in mat.node_tree.nodes:
+      if node.type=='BSDF_PRINCIPLED':
+       node.inputs['Roughness'].default_value=.13
+       node.inputs['Coat Weight'].default_value=.34
+       node.inputs['Coat Roughness'].default_value=.075
+ for side in ['L','R']:
+  pb=rig.pose.bones['Eye'+side]
+  pb.scale*=eye
+  pb.rotation_mode='XYZ'
+  for f,dy,dx in [(1,0,0),(11,0,0),(13,.075,-.024),(19,.068,-.016),(26,-.035,.025),(32,0,0)]:
+   pb.rotation_euler=(dx,dy,0)
+   pb.keyframe_insert(data_path='rotation_euler',frame=f)
+ return dict(length=coat,curl=curl,eye=eye)
+
 data={}
 for species,stages in profiles.items():
  data[species]=[]
@@ -71,7 +118,7 @@ for species,stages in profiles.items():
   stage=['baby','young','adult'][age]
   rig.data.name=species+'_'+stage+'_skeleton'
   rig['stage']=stage
-  data[species].append(dict(rest=rest,scales=scales,cages=cages))
+  data[species].append(dict(rest=rest,scales=scales,cages=cages,groom=groom_stage(rig,species,age)))
   b.ops.wm.save_as_mainfile(filepath=str(out/(species+'_'+stage+'.blend')),compress=True)
 (here/'growth.json').write_text(json.dumps(data,separators=(',',':')))
 

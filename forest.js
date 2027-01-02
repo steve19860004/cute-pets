@@ -231,7 +231,8 @@ let rigAge=-1,restPose
 function fitAge(){
  const age=level()
  if(!model||rigAge===age)return
- const {rest,scales,cages}=growth[ids[idx]][age]
+ const {rest,scales,cages,groom}=growth[ids[idx]][age]
+ coatProfile.value.set(groom.length,groom.curl)
  const old={...joints},parent=old.Pelvis.parent
  const nodes={}
  for(const [name,[p,pos]] of Object.entries(rest)){
@@ -240,6 +241,7 @@ function fitAge(){
   bone.userData.originalScale=prev.userData.originalScale||prev.scale.clone()
   bone.scale.copy(bone.userData.originalScale)
   if(scales[name])bone.scale.multiply(new T.Vector3(...scales[name]))
+  if(name.startsWith('Eye'))bone.scale.multiplyScalar(groom.eye)
   nodes[name]=bone
  }
  for(const [name,[p]] of Object.entries(rest)){
@@ -264,17 +266,18 @@ function fitAge(){
 }
 
 
+const coatProfile={value:new T.Vector2(1,0)},air={value:0}
 function bindCoat(gltf,data){
  const doc=gltf.parser.json,offset=28+new DataView(data).getUint32(12,true)
  const groups=doc.extras.groomV1
  const mat=new T.ShaderMaterial({
-  uniforms:{daylight,expression},transparent:true,depthWrite:false,
+  uniforms:{daylight,expression,coatProfile,air},transparent:true,depthWrite:false,
   vertexShader:`
   attribute vec3 fiber;
   attribute vec3 shade;
   attribute float tip;
   attribute vec3 muscle;
-  uniform vec3 expression;
+  uniform vec3 expression; uniform vec2 coatProfile; uniform float air;
   varying vec4 v;
   uniform float daylight;
   void main(){
@@ -287,12 +290,20 @@ function bindCoat(gltf,data){
    float tilt=dot(strand,H);
    float wrap=max(0.,(dot(n,lamp)+.27)/1.27);
    float sheen=pow(max(0.,1.-tilt*tilt),9.)*wrap;
-   float light=.31+.21*n.y+.84*wrap+.37*rim+.25*sheen;
+   float light=.32+.17*n.y+.81*wrap+.35*rim+.27*sheen;
+   float guard=fract(dot(position,vec3(.027,.039,.111)));
+   light*=.93+.14*guard;
    light+=.28*rim*max(0.,dot(n,vec3(.58,.63,-.48)));
    vec3 tint=mix(vec3(.85,.91,1.06),vec3(1.05,1.01,.934),clamp(light*.72,0.,1.));
-   v=vec4(shade*shade*tint*light*mix(.59,1.33,tip)*daylight,(.176+.61*rim)*(1.-.35*tip));
+   v=vec4(shade*shade*tint*light*mix(.52,1.42,tip)*daylight,(.176+.61*rim)*(1.-.35*tip));
    vec3 amount=muscle*expression;
    vec3 rootPoint=position/8192.;
+   if(tip>.5){
+    float flow=sin(21.*rootPoint.x+14.*rootPoint.y+4.*sin(-11.*rootPoint.z));
+    float len=length(fiber)/1100.;
+    rootPoint+=fiber/1100.*(coatProfile.x-1.+.15*(guard-.5)+step(.946,guard)*.21)
+      +len*coatProfile.y*vec3(flow+air,-.66,.24*flow);
+   }
    vec3 p=rootPoint+amount.x*vec3(rootPoint.x*.037,.054,.021)
        +amount.y*vec3(rootPoint.x*.092,.014,.024)+amount.z*vec3(0.,-.064,.011);
    gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
@@ -343,12 +354,12 @@ function bindCoat(gltf,data){
   g.setDrawRange(0,Math.floor(n*detailRatio[quality])*2)
  }
 }
-const dilation={value:1},pupilFocus={value:new T.Vector2()}
+const sunlit={value:0},dilation={value:1},pupilFocus={value:new T.Vector2()}
 function cornea(m){
  const size=[.744,.624,.55,.42][idx]
  const tint=new T.Color([0x9baf82,0x764221,0x482d1e,0x50493f][idx])
  const material=new T.ShaderMaterial({
- uniforms:{daylight,dilation,pupilFocus,tint:{value:tint},size:{value:size},pupil:{value:[.492,.649,.708,.68][idx]}},
+ uniforms:{sunlit,daylight,dilation,pupilFocus,tint:{value:tint},size:{value:size},pupil:{value:[.492,.649,.708,.68][idx]}},
  vertexShader:`
  uniform float size;
  varying vec2 st;
@@ -363,7 +374,7 @@ function cornea(m){
  varying vec3 N;
  uniform vec3 tint;
  uniform vec2 pupilFocus;
- uniform float daylight,dilation,pupil;
+ uniform float daylight,dilation,pupil,sunlit;
  void main(){
   vec3 normal=normalize(N);
   // Offset the iris beneath the moving corneal reflection.
@@ -381,6 +392,9 @@ function cornea(m){
   rgb+=vec3(.086,.054,.028)*exp(-abs(r-.548-.02*sin(a*21.))*47.);
   iris.x*=1.+(1.-smoothstep(.43,.63,pupil))*iris.y*iris.y*.87;
   float opening=length(iris/vec2(pupil*dilation,.714));
+  rgb*=.9+.12*sin(a*56.+r*3.8)+.08*sin(a*97.);
+  rgb+=vec3(.063,.046,.028)*exp(-abs(opening-1.13)*9.);
+  rgb*=1.-.41*smoothstep(.71,.924,r);
   rgb=mix(vec3(.0038,.0032,.003),rgb,smoothstep(.94,1.037,opening));
   vec3 reflected=reflect(vec3(0.,0.,-1.),normal);
   vec2 d=reflected.xy-vec2(-.32,.54)+pupilFocus*.17;
@@ -393,7 +407,9 @@ function cornea(m){
   float fresnel=pow(1.-max(0.,normal.z),3.);
   vec2 softbox=st-vec2(-.25,.259)+.164*normal.xy;
   float catchlight=exp(-dot(softbox,softbox)*131.);
-  rgb+=vec3(.849,.928,1.)*(.058*horizon+.237*rect+.34*glimmer+.042*fresnel+.19*catchlight);
+  vec3 skyGlow=mix(vec3(.035,.068,.036),vec3(.11,.166,.228),smoothstep(.11,.28,reflected.y));
+  rgb+=skyGlow*sunlit*.58;
+  rgb+=vec3(.849,.928,1.)*(.066*horizon+.245*rect*(1.-sunlit)+.41*glimmer+.057*fresnel+.32*catchlight);
   gl_FragColor=vec4(rgb*daylight*(1.-.67*smoothstep(.08,.73,st.y+.31*st.x*st.x)),1.);
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
@@ -695,6 +711,8 @@ function frame(now){
  const t=now*.001,age=Math.max(0,now-start)*.001,q=Math.sin(Math.PI*Math.min(1,age/1.22)),s=Math.sin
  if(model){
  fitAge()
+ sunlit.value=zone<0||mission?.i===0?0:1
+ air.value=zone>=0?.74*s(t*1.77)+.24*s(4.1*t):.08*s(1.8*t)
  if(zone>=0)advanceWorld(dt,t)
  let j=joints,love=action==='love'?q:0,laugh=action==='laugh'?q:0,jump=0,chew=action==='eat'?q:0,shake=action==='rinse'?q:0
  snack.visible=action==='eat'&&age<.75
@@ -707,6 +725,9 @@ function frame(now){
  daylight.value=1-.81*doze
  sky.intensity=1.53-1.07*doze;sun.intensity=1.78-1.52*doze;rim.intensity=2.06-1.57*doze
  gaze+=(look-gaze)*(1-Math.exp(-dt*6)); 
+ if(mission?.i===0){
+  sky.intensity=.54;sun.intensity=.38;rim.intensity=1.12;daylight.value=.54
+ }
  const bird=idx===3,rabbit=idx===1,mouse=idx===2
  const running=zone>=0?player.speed>4:action==='run'
  const duration=(running?[3.23,3.04,2.67,4.03]:[6.4,5.52,4.83,6.9])[idx]
@@ -758,7 +779,7 @@ function frame(now){
  root.position.y=(bird?-.012:-.046)+[.462,.529,.279,.202][idx]*jump+bob
  j.Pelvis.position.y=restPose.Pelvis[1][1]-down
  j.Pelvis.rotation.z=(bird?.017:.009)*s(t*1.74)
- const lung=t*(asleep?1.71:[3.29,4.44,5.65,2.77][idx])+.19*s(t*.98+idx)+.17*s(t*.347+idx*3)+(running?Math.min(age,duration)*Math.PI*2/duration:0)
+ const lung=t*[1.078,1,.929][rigAge]*(asleep?1.71:[3.29,4.44,5.65,2.77][idx])+.19*s(t*.98+idx)+.17*s(t*.347+idx*3)+(running?Math.min(age,duration)*Math.PI*2/duration:0)
  const breath=(.87*s(lung)+.13*s(2*lung-.61))*(1+.12*s(t*.743)+.26*pace-.55*jump)
  j.Chest.scale.set(1+.017*breath,1+.012*breath,1+.004*breath+.016*pace*step)
  const sniff=Math.pow(Math.max(0,s(t*[1.23,2.33,2.71,.83][idx]+.82*s(t*.79))),3)*(1-sleep)
@@ -770,6 +791,10 @@ function frame(now){
  j.Chest.rotation.y=(bird?.052:mouse?.039:.029)*step
  j.Chest.rotation.x=(bird?.014:-.021)*breath+.034*sniff+.149*bound*(floatTime-.5)+.065*absorb+.079*(preload+settle)+.274*jump*(airborne-.5)+.032*pace*step+.028*flight
  j.Head.rotation.set(.013*s(t*2+.28*s(t*.89))+(rabbit?.055:mouse?.094:.032)*sniff+.045*laugh+.116*chew*s(18*t)+.34*sleep-.139*love+(bird?.011:.027)*step+.022*sniff*s(t*13)-.086*jump*(airborne-.5)-.038*bound,attention+.28*sleep,.019*s(t*1.7+idx)+love*.207+shake*.186*s(32*t)+laugh*.081*s(22*t)+sleep*.184)
+ const curious=zone>=0&&leader?Math.max(0,1-distance(leader)/5):0
+ const tilt=.075*Math.pow(Math.max(0,s(t*1.13+.54*idx)),5)*(1-ramp)*(1-sleep)
+ j.Head.rotation.z+=tilt*(idx%2?1:-1)
+ j.Head.rotation.x+=curious*.17
  j.Head.position.y=restPose.Head[1][1]+.008*breath-.11*chew-.103*sleep
  j.Jaw.rotation.x=.14*chew*s(28*t)
  j.Jaw.position.y=.39-.047*chew*(1+s(28*t))-.02*love-.04*laugh
@@ -799,9 +824,9 @@ function frame(now){
  j.Tongue.position.z=(bird?.132:idx===2?.452:idx===1?.322:.188)+.074*(chew+love*.47)
  j.Tail.rotation.y=(.197*s(t*(idx===0?2.24:1.84))+.086*s(t*3.1)+.22*love)*(1-sleep)
  j.Tail.rotation.z=idx===0?.185*s(t*1.86)+.071*s(t*3.45)-.19*step:0
- dilation.value=1+.131*love+.047*sniff+.21*doze-.018*breath+.083*Math.abs(gaze)
+ dilation.value=1-sunlit.value*(idx===0?.21:.074)+.131*love+.047*sniff+.21*doze-.018*breath+.083*Math.abs(gaze)
  pupilFocus.value.set(gaze*.151+.044*glance-.023*listen+.044*Math.tanh(8*s(t*1.43+idx+.7*s(t*1.12))),.012*breath-.049*sniff)
- const beat=t+idx*.763+.107*s(.98*t)
+ const beat=t+.13*s(.467*t+idx)+idx*.763+.107*s(.98*t)
  const pulse=x=>{
   const u=Math.max(0,Math.min(1,x<0?1+x*12.8:1-(x-.029)*6.8))
   return u*u*(3-2*u)
@@ -814,11 +839,11 @@ function frame(now){
  }
  for(const k of ['L','R']){
  const sign=k==='L'?-1:1
- blinkEye(j['Eye'+k],Math.min(1,Math.max(love*1.23,blink,sleep*1.34,laugh*1.16,page==='album'&&pose===4?1:0)))
+ blinkEye(j['Eye'+k],Math.min(1,Math.max(.14*curious+.076*sniff,love*1.23,blink*(1+.035*sign),sleep*1.34,laugh*1.16,page==='album'&&pose===4?1:0)))
  const twitch=Math.max(0,s(t*1.71+sign*2))**12
  j['Ear'+k].rotation.x=(rabbit?.41:.153)*twitch-.164*sleep-.082*step-.068*pace+(rabbit?.296:.088)*jump-(rabbit?.146:.055)*settle+.074*absorb
  j['Ear'+k].rotation.z=sign*(.041*s(t*2.6+sign)+(rabbit?.065:.23)*love+(rabbit?-.083:.31)*jump+(rabbit?.084:.171)*twitch)
- j['Ear'+k].rotation.y=sign*.139*twitch-.32*attention+(rabbit?.205:.135)*Math.max(0,sign*listen)*sniff
+ j['Ear'+k].rotation.y=sign*(.139*twitch+.087*curious)-.32*attention+(rabbit?.205:.135)*Math.max(0,sign*listen)*sniff
  let wave=k==='R'&&action==='wave'?q:0
  if(bird){
  // Keep wing roots following the expanding chest and absorb weight on the planted foot.
@@ -836,7 +861,7 @@ function frame(now){
  const offset=rabbit?(front?.32:0):running?(k==='L'?0:.5)+(front?.5:0):(k==='L'?0:.5)+(front?(mouse?.5:.23):0)
  const phase=(stepTime+offset)%1,stance=running?(rabbit?.385:.442):rabbit?.48:.616
  const u=Math.max(0,(phase-stance)/(1-stance))
- const lift=Math.sin(Math.PI*u)**2*ramp
+ const lift=Math.sin(Math.PI*u)**2*ramp*[1.083,1,.947][rigAge]
  // Counter-rotate a planted paw around the circle, then swing it to the next contact.
  const stridePhase=phase<stance?.5-phase/stance:-.5+u*u*(3-2*u)
  const turn=zone>=0?0:stridePhase*stance*2*Math.PI/cycles*ramp
@@ -1258,7 +1283,7 @@ const places=['松果森林','晴空公園','貝殼海灘']
 const jobs=[['favorite','餵一次最愛的食物',1],['rinse','抹泡泡再沖水',2],['love','摸摸頭',0],['wear','換一件穿搭',4],['jump','陪牠跳跳',0],['walk','一起散步',0]]
 function today(){
  const key=dayKey()
- if(life.day<key){life.day=key;life.done=0;life.paid=false;commitLife()}
+ if(life.day<key){life.day=key;life.routes=0;life.done=0;life.paid=false;commitLife()}
  return [jobs[life.day%3],jobs[3+Math.floor(life.day/3)%3],['trip','完成一次戶外尋寶',-1]]
 }
 function lifeLabel(){
@@ -1385,6 +1410,74 @@ const areas=['松果森林','晴空公園','貝殼海灘']
 const areaAt=x=>x< -12?0:x<12?1:2
 const center=i=>(i-1)*24
 const clamp=T.MathUtils.clamp
+// Shared tile, generated once. Two spatial scales break up repeats on long stretches.
+let surfaceNoise
+const trailClock={value:0}
+function noiseMap(){
+ if(surfaceNoise)return surfaceNoise
+ let seed=23
+ const size=128,bytes=new Uint8Array(size*size)
+ for(let i=0;i<bytes.length;i++){seed=seed*16807%2147483647;bytes[i]=seed%256}
+ const tex=new T.DataTexture(bytes,size,size,T.RedFormat)
+ tex.wrapS=tex.wrapT=T.RepeatWrapping
+ tex.minFilter=T.LinearMipmapLinearFilter;tex.magFilter=T.LinearFilter
+ tex.generateMipmaps=true;tex.needsUpdate=true
+ return surfaceNoise=tex
+}
+function biomeShader(shader){
+ shader.uniforms.terrain={value:noiseMap()}
+ shader.uniforms.trailTime=trailClock
+ shader.vertexShader='varying vec3 localPos;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+  #include <begin_vertex>
+  localPos=(instanceMatrix*vec4(position,1.)).xyz;
+ `)
+ shader.fragmentShader='uniform sampler2D terrain; uniform float trailTime; varying vec3 localPos;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+  #include <color_fragment>
+  vec2 uv=localPos.xz+localPos.y*vec2(.35,.5);
+  float coarse=texture2D(terrain,uv*.0036).r;
+  float grain=texture2D(terrain,uv*.071).r;
+  float fine=texture2D(terrain,uv*.36).r;
+  vec3 patina=vec3(.99,.98,.94)+vec3(.31,.25,.17)*(coarse-.5)+.26*(grain-.5)+.21*(fine-.5);
+  if(localPos.y<-.045){
+   float ripple=sin(uv.y*4.+trailTime*1.5+sin(uv.x*1.72+trailTime)+2.*grain);
+   diffuseColor.rgb=mix(vec3(.016,.32,.49),vec3(.06,.7,.66),smoothstep(-31.,-17.,uv.y));
+   diffuseColor.rgb+=.24*smoothstep(.85,1.,ripple)*coarse;
+  }else{
+   diffuseColor.rgb*=patina;
+   if(localPos.y<.05&&localPos.x<12.){
+    float shade=smoothstep(.11,.53,coarse+.12*grain);
+    diffuseColor.rgb*=mix(vec3(.65,.77,.82),vec3(1.04,1.02,1.),shade);
+   }
+  }
+ `)
+}
+function addWildGrass(rnd){
+ const geo=new T.PlaneGeometry(.09,.42,1,2)
+ const mat=new T.MeshLambertMaterial({side:T.DoubleSide})
+ mat.onBeforeCompile=shader=>{
+  shader.uniforms.trailTime=trailClock
+  shader.vertexShader='uniform float trailTime;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+   #include <begin_vertex>
+   transformed.x*=1.-.89*uv.y;
+   transformed.x+=uv.y*uv.y*(.105+.066*sin(trailTime*1.77+instanceMatrix[3].x*2.+instanceMatrix[3].z));
+  `)
+ }
+ const blades=new T.InstancedMesh(geo,mat,2400),tmp=new T.Object3D()
+ let n=0
+ for(let c=0;c<400;c++){
+  const x=rnd()*47-35,z=rnd()*30-15
+  if(Math.abs(z-1)<1.76)continue
+  for(let j=0;j<6;j++){
+   const k=.38+rnd()*.61
+   tmp.position.set(x+.27*rnd(),k*.18,z+.26*rnd())
+   tmp.scale.set(1,k,1);tmp.rotation.y=rnd()*6.28;tmp.updateMatrix()
+   blades.setMatrixAt(n,tmp.matrix);blades.setColorAt(n++,new T.Color([0x749a42,0x619044,0xadc452,0x92ad4c][j%4]))
+  }
+ }
+ blades.count=n;land.add(blades)
+}
+
+
 function outdoor(){
  home.children.forEach(c=>c.visible=c===shadow)
  scene.background=new T.Color(0x92d8f6)
@@ -1413,6 +1506,11 @@ function outdoor(){
    for(let n=0;n<3;n++)ball(0x955738,x+.4*Math.cos(n*2),2.49*k,z+.4*Math.sin(n*2),.29,.33,.29)
   }
   ball(0x61815b,x,.008,z,1.4*k,.023,1.07*k)
+  if(kind!==2)for(let j=0;j<8;j++){
+   const a=j*2.4
+   const size=k*(.65+.23*Math.sin(a))
+   ball(kind?(j%2?0xffbdc1:0xf38d98):(j%2?0x497f48:0x357047),x+1.04*k*Math.sin(a),k*(2.44+.52*Math.sin(a*2)),z+1.04*k*Math.cos(a),size,size*.83,size)
+  }
  }
  for(let i=0;i<3;i++){
   const x=center(i)
@@ -1453,7 +1551,12 @@ function outdoor(){
   box(0xd36143,x,3.98,1,.6,.36,5.5)
  }
  for(const x of [-27,-3,21]){
-  box(0x995735,x,.3,5,3,.58,.55)
+  box(0x995735,x,.3,5,3,.48,.45)
+  for(let j=0;j<8;j++)box(j%2?0x874b29:0x965531,x,.3+.22*Math.cos(.785*j),5+.22*Math.sin(.785*j),3.04,.15,.15)
+  for(const d of [-1,1]){
+   ball(0xe5b77d,x+1.53*d,.3,5,.025,.252,.25)
+   ball(0xbf8f56,x+1.56*d,.3,5,.02,.165,.16)
+  }
   solids.push({x,z:5,r:.53,log:true})
  }
  // Park benches, flower beds, mushroom caps, beach parasols and striped picnic blankets.
@@ -1478,12 +1581,13 @@ function outdoor(){
   const x=rnd()*14-31,z=rnd()*-3-11
   ball(k%2?0x7c9583:0x9eaa97,x,.07,z,.38+rnd()*.6,.15+rnd()*.64,.58)
  }
- const geo=[new T.BoxGeometry(),new T.SphereGeometry(1,10,7),new T.ConeGeometry(1,1,9)]
+ const geo=[new T.BoxGeometry(),new T.SphereGeometry(1,9,6),new T.ConeGeometry(1,1,9)]
  groups.forEach((list,i)=>{
   const m=new T.InstancedMesh(geo[i],new T.MeshStandardMaterial({roughness:.94}),list.length)
   list.forEach(([matrix,c],k)=>{m.setMatrixAt(k,matrix);m.setColorAt(k,new T.Color(c))})
   // Dither away intervening foliage when the chase camera passes behind a tree.
   m.material.onBeforeCompile=shader=>{
+   biomeShader(shader)
    shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
     #include <clipping_planes_fragment>
     if(vViewPosition.z<5.4 && vViewPosition.y<1.9 && fract(dot(floor(gl_FragCoord.xy),vec2(.25,.5)))<.74)discard;
@@ -1491,6 +1595,7 @@ function outdoor(){
   }
   m.receiveShadow=true;land.add(m)
  })
+ addWildGrass(rnd)
  function prop(type,i,x,z,label){
   const g=new T.Group();land.add(g);g.position.set(x,0,z)
   if(type==='chest'&&life.chest||type==='bird'&&((life.rescue||0)&1<<i))g.visible=false
@@ -1537,6 +1642,8 @@ function outdoor(){
  goalMarker.rotation.z=Math.PI;land.add(goalMarker)
 }
 function leaveField(){
+ if(mission)trailMode(false)
+ mission=null;celebration=null
  land.traverse(o=>{if(o.isInstancedMesh)o.dispose()})
  zone=-1;field.replaceChildren();field.className='';scene.fog=null
  walking.clear();player=null;dragView=null;objects=[];land=null;carried=null
@@ -1570,11 +1677,134 @@ function setupTrail(){
 function leap(){
  if(player&&(action!=='jump'||performance.now()-start>760)){action='jump';start=performance.now()}
 }
+const routeNames=['螢光森林','種一座花園','海龜回大海']
+const trails=[
+ [[-24,2,'找螢火蟲'],[-19,-3,'追光點'],[-26,-7,'放飛']],
+ [[0,2,'播種'],[5,-1,'取水'],[0,2,'澆水']],
+ [[24,2,'救海龜'],[29,-3,'清除漁網'],[33,-7,'放生']]
+]
+let mission=null,celebration=null
+function trailMode(on){
+ for(const o of objects){
+  if(on){o.wasVisible=o.g.visible;o.g.visible=false}
+  else o.g.visible=o.wasVisible
+ }
+ const dusk=on&&mission.i===0
+ scene.background.setHex(dusk?0x344668:0x92d8f6)
+ scene.fog.color.setHex(dusk?0x485079:0xc6e8ef)
+ sky.color.setHex(dusk?0x8eaff9:0xfffaff)
+ sun.color.setHex(dusk?0xffc473:0xffedda)
+}
+
+function stopMission(){
+ if(!mission)return
+ trailMode(false);land.remove(mission.group);dispose(mission.group);mission=null;player.goal=null
+}
+function missionMenu(){
+ today()
+ line('每日探險 · 每條路線首次 ⭐ 3',null,'caption')
+ if(mission)line('結束這趟任務',()=>{stopMission();book.close()})
+ else if(carried)line('先送小鳥回家，再接任務。',null,'note')
+ else routeNames.forEach((name,i)=>line(((life.routes||0)&1<<i?'✓ ':'')+areas[i]+' · '+name,()=>{
+  book.close();launch(i)
+ }))
+}
+function launch(i){
+ if(celebration){land.remove(celebration);dispose(celebration);celebration=null}
+ // Fast travel only to unlocked areas. Other routes remain reachable on foot.
+ if(companion().bond>=[0,5,15][i]){
+  player.x=center(i);player.z=7;player.yaw=0;player.facing=Math.PI
+ }
+ player.goal=null
+ const group=new T.Group(),pet=new T.Group(),site=new T.Group()
+ group.add(pet,site);land.add(group)
+ mission={i,k:0,group,pet,site,x:0,z:0}
+ trailMode(true)
+ const orb=(p,c,x,y,z,w,h,d)=>shape(c,x,y,z,w,h,d,-1,p)
+ if(i===0){
+  for(let n=0;n<7;n++){
+   const fire=orb(pet,0xffed55,0,0,0,.105,.12,.105)
+   fire.material.emissive.setHex(0xffd531)
+   const halo=orb(fire,0xffe643,0,0,0,2.45,2.45,2.45);halo.material.emissive.setHex(0xffd550)
+   halo.material.transparent=true;halo.material.opacity=.18;halo.material.depthWrite=false
+  }
+ }else if(i===1){
+  site.position.set(0,0,2);orb(site,0x865639,0,.065,0,.9,.14,.71)
+  for(let j=-1;j<=1;j++){
+   const bloom=new T.Group();site.add(bloom);bloom.position.set(j*.46,.13,Math.abs(j)*.24)
+   orb(bloom,0x377d46,0,.42,0,.046,.58,.046)
+   for(let n=0;n<6;n++)orb(bloom,j===0?0xfe928b:0xffdc66,.22*Math.cos(n*1.047),1+.22*Math.sin(n*1.047),0,.145,.137,.123)
+   orb(bloom,0x99561d,0,1,.077,.155,.155,.11)
+   bloom.scale.setScalar(.18)
+  }
+  pet.position.set(5,0,-1)
+  orb(pet,0x68add5,0,.11,0,1.28,.17,.96)
+  for(let n=0;n<8;n++)orb(pet,0xb6ab91,1.24*Math.cos(n*.785),.16,.87*Math.sin(n*.785),.27,.21,.28)
+ }else{
+  orb(pet,0x337c59,0,.37,0,.57,.33,.7)
+  orb(pet,0x8daa52,0,.48,0,.43,.265,.53)
+  orb(pet,0x9db953,0,.37,.71,.26,.25,.29)
+  for(const side of [-1,1]){
+   orb(pet,0x18261b,.173*side,.43,.885,.048,.06,.05)
+   for(const f of [-1,1])orb(pet,0x719944,side*.5,.19,f*.36,.31,.105,.17)
+  }
+  site.position.set(29,0,-3)
+  for(let n=-3;n<=3;n++)for(let k=0;k<2;k++)shape(0x486a78,k?0:n*.23,.08+k*.03,k?n*.23:0,k?1.58:.042,.04,k?.042:1.58,0,site)
+ }
+ setWaypoint()
+ notice(routeNames[i]+' · 點右上角帶路')
+}
+function setWaypoint(){
+ const m=mission
+ ;[m.x,m.z,m.label]=trails[m.i][m.k]
+ if(m.k===0)m.pet.position.set(m.i===1?5:m.x,0,m.i===1?-1:m.z)
+}
+function finishStep(){
+ const m=mission
+ if(distance(m)>2.25)return notice('再靠近目標一點')
+ player.goal=null;action='love';start=performance.now()
+ if(++m.k<3){
+  if(m.i===2&&m.k===2)m.site.visible=false
+  if(m.i===1&&m.k===2)m.pet.visible=false
+  setWaypoint();return notice('下一步 · '+m.label)
+ }
+ const flag=1<<m.i
+ today()
+ const bonus=!((life.routes||0)&flag)
+ life.routes=(life.routes||0)|flag
+ if(bonus){commitLife(3);care('trip')}
+ if(m.i===1)m.site.children.slice(1).forEach((x,k)=>x.scale.setScalar(k===1?1.5:1))
+ trailMode(false);celebration=m.group;celebration.userData={start:elapsed,i:m.i}
+ mission=null
+ notice(routeNames[m.i]+'完成！'+(bonus?' ⭐ +3':' 今日已領獎'))
+}
+function animateRoute(dt,t){
+ const m=mission
+ if(m?.i===0){
+  m.pet.position.set(m.x,0,m.z)
+  m.pet.children.forEach((o,n)=>o.position.set(1.27*Math.sin(t*.84+3*n),1.74+.56*Math.sin(t*1.61+n),.88*Math.cos(t+n)))
+ }
+ if(m?.i===2&&m.k>0){
+  const pt=m.pet.position
+  pt.x+=(player.x-1.54*Math.sin(player.facing)-pt.x)*Math.min(1,dt*4)
+  pt.z+=(player.z-1.54*Math.cos(player.facing)-pt.z)*Math.min(1,dt*4)
+  pt.y=.034*Math.sin(13*t);m.pet.rotation.y=player.facing
+ }
+ if(celebration){
+  const {start,i}=celebration.userData,u=elapsed-start,pet=celebration.children[0]
+  if(i===0)pet.position.y=u*1.6
+  if(i===2){pet.rotation.y=Math.PI/2;pet.position.x+=dt*2;pet.position.y=.055*Math.sin(8*t)}
+  if(i!==1&&u>6){land.remove(celebration);dispose(celebration);celebration=null}
+ }
+}
+
+
 function adventure(){
  tab('冒險簿　⭐ '+wallet())
+ missionMenu()
  areas.forEach((name,i)=>line(name+'　'+(life.finds&1<<i?'🏅':objects.filter(o=>o.i===i&&o.type==='fruit'&&o.done).length+'/3')+((life.rescue||0)&1<<i?'　🐥 ✓':'')))
  line('每區採集三件得 2 星，首次再加 2 星。救小鳥送回橘色鳥巢，每區首次得 3 星。三地集章後去公園北方開寶箱。',null,'note')
- line('拖左下搖桿或點地面移動，滑動畫面轉向。點上方目標自動靠近，遇到木頭可跳過。',null,'note')
+ line('左下搖桿移動，滑動轉向。點上方目標帶路，遇木頭可跳過。點寵物摸摸牠。',null,'note')
  line('面向北方',()=>{player.yaw=0;book.close()})
  line('繼續探索',()=>book.close(),'primary')
 }
@@ -1587,6 +1817,7 @@ function available(o){
 }
 const distance=o=>Math.hypot(o.x-player.x,o.z-player.z)
 function collect(){
+ if(mission)return finishStep()
  const o=objects.filter(available).sort((a,b)=>distance(a)-distance(b))[0]
  if(!o||distance(o)>2.25){
   const chest=objects.find(x=>x.type==='chest')
@@ -1623,7 +1854,12 @@ function trailPointer(e,phase){
   if(Math.hypot(dx,e.clientY-dragView.y)<10){
    const r=stage.getBoundingClientRect(),p=new T.Vector3()
    ray.setFromCamera({x:2*(e.clientX-r.left)/r.width-1,y:1-2*(e.clientY-r.top)/r.height},chase)
-   if(ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),p))player.goal={x:player.x+p.x,z:player.z+p.z}
+   const surfaces=[]
+   root.traverseVisible(o=>{if(o.isMesh&&/^(FurFace|FurBody|FurPinna|Coat|FurPaw|FurTail)/.test(o.name))surfaces.push(o)})
+   if(ray.intersectObjects(surfaces,false).length){
+    player.goal=null;player.facing=player.yaw
+    play('love','💕');care('love');notice(names[idx]+' 回頭蹭蹭你')
+   }else if(ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),p))player.goal={x:player.x+p.x,z:player.z+p.z}
   }
   dragView=null
  }
@@ -1667,6 +1903,7 @@ function advanceWorld(dt,t){
  const far=aspect<.6?7.2:6.2
  chase.position.set(s*far,4.45,c*far);chase.lookAt(-s*1.4,1.02,-c*1.4)
  chase.updateMatrixWorld()
+ trailClock.value=t;animateRoute(dt,t)
  const area=areaAt(p.x)
  if(area!==activeArea){activeArea=area;notice(areas[area])}
  if(carried){
@@ -1675,10 +1912,10 @@ function advanceWorld(dt,t){
   b.z+=(p.z-1.15*Math.cos(p.facing)-b.z)*Math.min(1,dt*6)
   b.y=.22+.19*Math.sin(8*t)
  }
- const list=objects.filter(available).sort((a,b)=>distance(a)-distance(b))
+ const list=mission?[mission]:objects.filter(available).sort((a,b)=>distance(a)-distance(b))
  const near=list[0]&&distance(list[0])<=2.25?list[0]:null
- leader=(carried?list.find(o=>o.type==='nest'):list.find(o=>o.type==='fruit'&&o.i===area))||list.find(o=>o.i===area)||list[0]
- goalMarker.visible=!!leader
+ leader=mission||(carried?list.find(o=>o.type==='nest'):list.find(o=>o.type==='fruit'&&o.i===area))||list.find(o=>o.i===area)||list[0]
+ goalMarker.visible=!!leader&&mission?.i!==0
  if(leader)goalMarker.position.set(leader.x,2.4+.15*Math.sin(t*4),leader.z)
  for(const obj of objects){
   if(obj.type==='bird'&&obj!==carried&&!obj.done)obj.g.position.y=.085+.08*Math.sin(t*3.6+obj.i)
@@ -1688,7 +1925,8 @@ function advanceWorld(dt,t){
  update(compass,leader?'➤ '+leader.label+' · '+Math.ceil(distance(leader))+'m':'本趟探索完成')
  update(interact,near?near.label:'靠近互動');interact.classList.toggle('active',!!near)
  const count=objects.filter(o=>o.type==='fruit'&&o.i===area&&o.done).length
- update(hint,areas[area]+'  '+count+'/3 · '+(carried?'送小鳥回巢':p.goal&&p.speed<.4?'跳過障礙或繞路':'點地面走動'))
+ if(mission)update(hint,routeNames[mission.i]+' · '+(mission.k+1)+'/3 '+mission.label)
+ else update(hint,areas[area]+'  '+count+'/3 · '+(carried?'送小鳥回巢':p.goal&&p.speed<.4?'跳過障礙或繞路':'點地面走動'))
  const r=radar
  r.clearRect(0,0,216,108)
  ;['#397357','#7e9845','#dea760'].forEach((col,i)=>{r.fillStyle=col;r.fillRect(i*72,0,72,108)})
