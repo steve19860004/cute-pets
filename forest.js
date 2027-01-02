@@ -68,9 +68,11 @@ function build(){
  const ctx=cv.getContext('2d'),g=ctx.createRadialGradient(64,64,0,64,64,64);g.addColorStop(0,'#321810af');g.addColorStop(1,'#32181000');ctx.fillStyle=g;ctx.fillRect(0,0,128,128)
  shadow=new T.Mesh(new T.PlaneGeometry(3.25,2.32),new T.MeshBasicMaterial({map:new T.CanvasTexture(cv),transparent:true,depthWrite:false}))
  shadow.rotation.x=-Math.PI/2;shadow.position.y=.042;home.add(shadow)
+ if(zone>=0)return outdoor()
  if(room===0){
-  shape(0xdd875f,-1.85,.697,-1.96,2.6,1.44,.55,.25)
-  shape(0xe6ae87,-1.85,.398,-1.51,2.6,.618,1.24,.22)
+  decorate()
+  shape(life.placed&8?0x266d93:0xdd875f,-1.85,.697,-1.96,2.6,1.44,.55,.25)
+  shape(life.placed&8?0x76c8dc:0xe6ae87,-1.85,.398,-1.51,2.6,.618,1.24,.22)
   shape(white,-1.61,1,-1.518,.736,.721,.31,.145).rotation.z=-.21
   shape(oak,1.64,.36,-1.85,.693,.774,.678,.14)
   for(let j=-2;j<=2;j++)shape(j%2?leaf:0x70af66,1.64+j*.176,1.016,-1.85,.163,.636,.134,-1).rotation.z=-j*.47
@@ -462,6 +464,8 @@ async function load(i){
  bindCoat(gltf,data);addLids(joints.EyeL);addLids(joints.EyeR);dress();ui();window.ready=id
 }
 function event(name){
+ if(zone<0)care(name)
+ if(!native&&name==='won')commitLife(3)
  if(page==="home"&&!portrait)recordWish(name)
  native?.signal(name)
  if(!native&&page==='home'){
@@ -493,6 +497,13 @@ lens.onpointerdown=e=>e.stopPropagation()
 lens.onpointerup=e=>e.stopPropagation()
 lens.onclick=()=>{if(!asleep)action='';angle=close?-.34:-.23;changeZoom(!close)}
 function ui(){
+ lifeLabel()
+ if(zone>=0){
+  wish.hidden=lens.hidden=true
+  $('pets').replaceChildren();$('tools').replaceChildren()
+  buttons('rooms',['返回小屋'],leaveField,()=>false)
+  return
+ }
  updateWish()
  lens.hidden=portrait||page==='play'||(page==='home'&&![0,4].includes(room))
  if(page!=='home'){if(page==='play')report();else specialUI();return}
@@ -669,7 +680,7 @@ function frame(now){
  const ramp=.5-.5*Math.cos(Math.PI*Math.min(1,travel*7,(1-travel)*7))
  const stepTime=walk*cycles+.031*s(walk*12.56637),step=s(stepTime*Math.PI*2)*ramp
  const heading=2*Math.PI*walk, radius=running?.691:.606
- const scale=1-(bird?0:.135)*Math.abs(s(angle))**4
+ const scale=(1-(bird?0:.135)*Math.abs(s(angle))**4)*(page==="home"&&!portrait&&!close?[.94,1,1.07][level()]:1)
  const near=close&&page!=='play'&&room!==1&&room!==2
  magnify+=((near?1:0)-magnify)*(1-Math.exp(-dt*7))
  const zoom=1-(rabbit?.21:idx===0?.115:.044)*s(Math.PI*hop)**2-(bird?.072:.215)*ramp+[1.061,.995,1.114,1.208][idx]*magnify
@@ -888,6 +899,7 @@ function unit(x,y,z=0){
  const o=new T.Group();o.position.set(x,y,z);board.add(o);return o
 }
 function startGame(i){
+ journal.hidden=true
  lens.hidden=true;changeZoom(false)
  if(!model)return
  dispose(board);page='play';activity=i;elapsed=score=lock=turn=0;first=selected=null;rewarded=held=false;targets=[];angle=0;action='';drag=null
@@ -1172,6 +1184,214 @@ function tickMemory(dt){
  const lift=Math.min(1,Math.abs(dest-hopX))
  root.position.set(hopX,-.15+.26*Math.sin(Math.PI*lift)+(lit>=0?.08:0),0)
 }
+// Life journal. Four personal growth records, one household and one local calendar.
+const dayKey=()=>{const d=new Date();return d.getFullYear()*10000+(d.getMonth()+1)*100+d.getDate()}
+const freshLife=()=>({pets:ids.map(()=>({xp:0,bond:0})),owned:0,placed:0,finds:0,day:0,done:0,paid:false,stars:0})
+let life=freshLife()
+try{
+ const old=JSON.parse(native?.journal?native.journal():localStorage.getItem('petLife1'))
+ if(old?.pets?.length===4)life=old
+}catch{}
+const wallet=()=>native?.balance?native.balance():life.stars
+function commitLife(delta=0){
+ if(native?.writeJournal){
+  if(native.writeJournal(JSON.stringify(life),delta))return true
+  life=JSON.parse(native.journal()||'null')||freshLife()
+  return false
+ }
+ life.stars+=delta
+ try{localStorage.setItem('petLife1',JSON.stringify(life))}catch{}
+ return true
+}
+const journal=$('journal'),book=$('book'),field=$('field')
+let zone=-1,round=0,seek,placeOrder,route,lastCare='',lastTime=-10000
+const companion=()=>life.pets[idx]
+const level=()=>companion().xp>=45?2:companion().xp>=12?1:0
+const ages=['幼年','少年','長大了']
+const places=['松果森林','晴空公園','貝殼海灘']
+const treasures=[['🍄','🍁','🌰','🌲'],['🌻','🦋','🍎','🌷'],['🐚','🦀','🐠','⭐']]
+const jobs=[['favorite','餵一次最愛的食物',1],['rinse','抹泡泡再沖水',2],['love','摸摸頭',0],['wear','換一件穿搭',4],['jump','陪牠跳跳',0],['walk','一起散步',0]]
+function today(){
+ const key=dayKey()
+ if(life.day<key){life.day=key;life.done=0;life.paid=false;commitLife()}
+ return [jobs[life.day%3],jobs[3+Math.floor(life.day/3)%3],['trip','完成一次戶外尋寶',-1]]
+}
+function lifeLabel(){
+ journal.hidden=portrait||page!=='home'||zone>=0
+ journal.textContent=(life.done===7&&!life.paid?'🎁 ':'📖 ')+'生活'
+}
+function notice(msg){
+ const t=$('prize')
+ t.textContent=msg;t.hidden=false;clearTimeout(prizeTimer)
+ prizeTimer=setTimeout(()=>t.hidden=true,2300)
+}
+function care(name){
+ if(portrait||page!=='home'||!model)return
+ if(!['favorite','fed','rinse','love','laugh','jump','wave','walk','run','wear','trip','sleep'].includes(name))return
+ const now=performance.now(),pet=companion(),before=level(),bond=pet.bond
+ if(name!=='trip'&&lastCare===idx+name&&now-lastTime<2400)return
+ lastCare=idx+name;lastTime=now
+ const job=today().findIndex(j=>j[0]===name)
+ const fresh=job>=0&&!(life.done&(1<<job))
+ if(fresh)life.done|=1<<job
+ pet.xp=Math.min(45,pet.xp+(name==='trip'?5:name==='favorite'||name==='rinse'?3:1))
+ pet.bond=Math.min(30,pet.bond+(['love','favorite','trip'].includes(name)?2:1))
+ commitLife(!native&&name==='favorite'?1:0);lifeLabel()
+ if(level()>before)notice(names[idx]+' · '+ages[level()]+'！')
+ else if(bond<5&&pet.bond>=5)notice('解鎖晴空公園與撒嬌！')
+ else if(bond<15&&pet.bond>=15)notice('解鎖貝殼海灘！')
+ else if(fresh)notice(life.done===7?'今日完成！點生活領星星':'今日任務完成一項 ✓')
+}
+function tab(title){
+ book.replaceChildren()
+ const h=document.createElement('h3');h.textContent=title;book.append(h)
+ if(!book.open)book.showModal()
+ book.scrollTop=0
+}
+function line(label,fn,style=''){
+ const el=document.createElement(fn?'button':'div')
+ el.textContent=label;el.className=style
+ if(fn)el.onclick=()=>{if(el.isConnected&&book.open)fn()}
+ book.append(el);return el
+}
+function bar(label,n,max){
+ line(label+'　'+n+' / '+max)
+ const p=document.createElement('progress');p.value=n;p.max=max;book.append(p)
+}
+function journalHome(){
+ if(!model)return
+ const list=today(),pet=companion()
+ tab(names[idx]+' · '+ages[level()]+'　⭐ '+wallet())
+ bar('🌱 成長',pet.xp,level()?45:12)
+ bar('💕 親密度',pet.bond,30)
+ if(pet.bond>=5)line('💕 撒嬌',()=>{book.close();change(0);play('love','💞');changeZoom(true)})
+ else line('親密度 5 解鎖撒嬌和公園','', 'note')
+ line('🪑 布置客廳',shop,'pair')
+ line('🧭 戶外探索',itinerary,'pair')
+ line('今天一起做 · 每日午夜更新',null,'caption')
+ list.forEach(([name,label,r],i)=>line((life.done&(1<<i)?'✓  ':'○  ')+label+'  ›',()=>{
+  if(r<0)return itinerary()
+  book.close();change(r);hint.textContent=label
+ }))
+ if(life.done===7&&!life.paid)line('🎁 領取 5 顆星',()=>{
+  today()
+  if(life.done===7&&!life.paid){life.paid=true;commitLife(5)}
+  journalHome()
+ },'primary')
+ else line(life.paid?'✓ 今日獎勵已領取':'完成三項可領 ⭐ 5',null,'note')
+ line('回小屋',()=>book.close(),'primary')
+}
+const furniture=[['🌸 花瓣地毯',2],['💡 蜂蜜立燈',3],['🪴 開花盆栽',4],['🛋️ 海洋沙發',5],['🕰️ 小熊掛鐘',6]]
+function shop(){
+ tab('布置客廳　⭐ '+wallet())
+ line('買一次，四隻寵物共用。',null,'note')
+ furniture.forEach(([name,cost],i)=>{
+  const bit=1<<i,owned=life.owned&bit
+  line(name+'　'+(owned?(life.placed&bit?'✓ 收起':'擺放'):'⭐ '+cost),()=>{
+   if(!owned&&wallet()<cost){shop();line('再存 '+(cost-wallet())+' 顆星就能買了');return}
+   life.owned|=bit;life.placed^=bit
+   if(!commitLife(owned?0:-cost))return shop()
+   book.close();change(0);notice(name+(life.placed&bit?' 已擺放':' 已收起'))
+  })
+ })
+ line('回生活手帳',journalHome,'primary')
+}
+function decorate(){
+ const bits=life.placed
+ if(bits&1)for(let k=0;k<10;k++){
+  const a=k*Math.PI/5
+  shape(k%2?0xffc9af:0xf58f98,1.49*Math.cos(a),.022,1.16*Math.sin(a),.52,.018,.36,-1).rotation.y=-a
+ }
+ if(bits&2){
+  shape(0x986035,-1.46,1.21,-2.55,.075,2.57,.075)
+  shape(0xffbe46,-1.46,2.48,-2.55,.79,.58,.68,.12)
+  shape(0xffeac4,-1.46,2.2,-2.55,.205,.18,.2,-1).material.emissive.setHex(0xf88b14)
+ }
+ if(bits&4)for(let j=-1;j<=1;j++){
+  const x=1.52+j*.26,y=1.79-Math.abs(j)*.29
+  shape(leaf,x,y-.39,-1.6,.035,.8,.035)
+  for(let k=0;k<5;k++)shape(0xff728c,x+.14*Math.cos(k*1.257),y+.14*Math.sin(k*1.257),-1.57,.105,.11,.07,-1)
+  shape(gold(),x,y,-1.5,.1,.1,.08,-1)
+ }
+ if(bits&16){
+  for(const s of [-1,1])shape(oak,.32*s,3.88,-3.26,.19,.19,.09,-1)
+  shape(oak,0,3.56,-3.27,.5,.5,.09,-1)
+  shape(white,0,3.56,-3.18,.41,.41,.05,-1)
+  shape(oak,0,3.68,-3.11,.04,.28,.03);shape(oak,.09,3.56,-3.11,.21,.04,.03)
+ }
+}
+function itinerary(){
+ tab('戶外探索 · 親密度 '+companion().bond)
+ line('找對三次得 ⭐ 2，每處首次再加 ⭐ 2',null,'note')
+ places.forEach((place,i)=>{
+  const need=[0,5,15][i],locked=companion().bond<need
+  line((life.finds&(1<<i)?'🏅 ':'')+place+(locked?' 🔒 親密度 '+need:'  ›'),()=>{
+   if(locked)return
+   book.close();zone=i;round=0
+   route=[0,1,2,3]
+   for(let n=3;n>0;n--){const j=Math.floor(draw()*(n+1));[route[n],route[j]]=[route[j],route[n]]}
+   change(0);nextFind()
+  }).disabled=locked
+ })
+ line('回生活手帳',journalHome,'primary')
+}
+function outdoor(){
+ home.children.forEach(c=>c.visible=c===shadow)
+ scene.background=new T.Color([0xaddce4,0xb0e2ff,0x85dcef][zone])
+ shape([0x77ad62,0x98c76e,0xffda91][zone],0,-.17,0,40,.26,24)
+ shape(0xffed9f,.76,3.58,-5,.52,.52,.35,-1)
+ for(let k=-3;k<=3;k++){
+  const x=k*1.44
+  if(zone===2){
+   shape(0x35b4ce,x,.52,-5,1.5,1.2,1)
+   shape(white,x,1.09,-4.6,.91,.12,.32,-1)
+  }else{
+   shape(0x539665,x,1,-6,1.7,1.5+.3*Math.cos(k),1,-1)
+   if(k===0)continue
+   shape(oak,x,1.1,-3.5,.26,2.3,.3)
+   for(let j=0;j<3;j++)shape(zone?0xf599ac:0x307e57,x,2+j*.61,-3.5,1-j*.19,.88,.8,-1)
+  }
+ }
+ for(let s of [-1,1])for(let j=0;j<4;j++)shape(zone===2?0xffb485:0xffe38c,s*(1.36+j*.18),.11,-.63+j*.41,.135,.17,.126,-1)
+}
+function leaveField(){
+ zone=-1;field.replaceChildren();change(0)
+}
+function nextFind(){
+ const icons=treasures[zone]
+ placeOrder=[0,1,2,3]
+ for(let n=3;n>0;n--){const j=Math.floor(draw()*(n+1));[placeOrder[n],placeOrder[j]]=[placeOrder[j],placeOrder[n]]}
+ seek=route[round]
+ hint.textContent=places[zone]+' · 找 '+icons[seek]+'　'+round+'/3'
+ field.replaceChildren()
+ placeOrder.forEach((v,i)=>{
+  const b=document.createElement('button');b.textContent=icons[v]
+  b.style.left=(i%2?84:16)+'%';b.style.top=((i<2?24:69)+Math.floor(draw()*10))+'%'
+  b.onclick=()=>{
+   if(!b.isConnected||zone<0)return
+   if(v!==seek){b.disabled=true;hint.textContent='再找找 '+icons[seek]+'　'+round+'/3';return}
+   if(++round<3){action='wave';start=performance.now();nextFind();return}
+   field.replaceChildren()
+   const reward=life.finds&(1<<zone)?2:4
+   life.finds|=1<<zone;commitLife(reward);care('trip')
+   const title=places[zone]+'完成！ ⭐ +'+reward
+   leaveField();action='jump';start=performance.now();notice(title)
+  }
+  field.append(b)
+ })
+}
+for(const el of [field,journal])for(const e of ['pointerdown','pointermove','pointerup'])el.addEventListener(e,x=>x.stopPropagation())
+journal.onclick=journalHome
+function refreshDay(){
+ if(!portrait&&page==='home'&&model&&life.day<dayKey()){
+  today();lifeLabel()
+  if(book.open)journalHome()
+ }
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refreshDay()})
+if(!portrait)setInterval(refreshDay,30000)
+
+
 build();load(Math.max(0,ids.indexOf(location.hash.slice(1).split('/')[0]))).catch(fail);requestAnimationFrame(frame)
 
 

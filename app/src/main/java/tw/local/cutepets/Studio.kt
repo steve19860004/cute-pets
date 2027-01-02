@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 
 private const val BASE = "https://appassets.androidplatform.net/"
-private class CareBridge(val view: WebView, val initial: String, val records: String, val receive: (String) -> Unit) {
+private class CareBridge(val progress: Progress, val view: WebView, val initial: String, val records: String, val receive: (String) -> Unit) {
     @JavascriptInterface fun collection(): String = records
     @JavascriptInterface fun outfit(): String = initial
     private val prizes = view.context.getSharedPreferences("progress", android.content.Context.MODE_PRIVATE)
@@ -21,6 +21,11 @@ private class CareBridge(val view: WebView, val initial: String, val records: St
         if (active && bits.matches(Regex("[01]{22}"))) {
             prizes.edit().putString("eq_trail_v1", bits).apply()
         }
+    }
+    @JavascriptInterface fun journal(): String = prizes.getString("eq_life_v1", "") ?: ""
+    @JavascriptInterface fun balance(): Int = prizes.getInt("stars", 0)
+    @JavascriptInterface fun writeJournal(json: String, delta: Int): Boolean {
+        return active && progress.updateJournal(json, delta)
     }
     @Volatile var active = true
     @JavascriptInterface fun signal(event: String) {
@@ -60,7 +65,7 @@ fun Studio(a: Animal, game: Game, resumed: Boolean, mode: String = "home", leave
                             ctx.assets.open("studio/$path"))
                     }
                 }
-                val bridge = CareBridge(this, game.progress.equipped(a,"forest") ?: "00000", pets.joinToString("") { pet ->
+                val bridge = CareBridge(game.progress, this, game.progress.equipped(a,"forest") ?: "00000", pets.joinToString("") { pet ->
                     (0..5).joinToString("") { if(pet!=null && game.progress.has(pet,it)) "1" else "0" }
                 }) { e ->
                     if(e.matches(Regex("return[0-3]"))) leave(pets[e.last().digitToInt()] ?: a)

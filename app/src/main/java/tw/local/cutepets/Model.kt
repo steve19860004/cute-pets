@@ -234,7 +234,13 @@ class Progress(ctx: Context) {
         return true
     }
 
-    fun addStars(n: Int) {
+    @Synchronized fun updateJournal(json: String, delta: Int): Boolean {
+        if (json.length > 2048 || delta !in -6..5 || stars + delta < 0) return false
+        stars += delta
+        sp.edit().putString("eq_life_v1", json).putInt("stars", stars).apply()
+        return true
+    }
+    @Synchronized fun addStars(n: Int) {
         stars = (stars + n).coerceAtLeast(0)
         sp.edit().putInt("stars", stars).apply()
     }

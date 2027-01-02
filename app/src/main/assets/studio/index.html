@@ -22,6 +22,19 @@ aside:has(button:nth-child(7)) button{min-width:0;flex:1;padding:0 1px;font-size
 #wishes button{display:block;background:#f5e7cf;margin:7px auto;width:100%}
 #wishes button:last-child{background:#21655e;color:white}
 #wishes h3{margin:5px 0 14px}
+#journal{position:absolute;top:10px;left:50%;transform:translateX(-50%);z-index:2;background:#ffdc88;color:#493624;min-height:44px;padding:0 12px}
+#book{width:min(92%,370px);max-height:93%;background:#fff9ed;color:#255248;border:0;border-radius:22px;padding:14px;overscroll-behavior:contain}
+#book::backdrop{background:#102f39a6}
+#book h3{margin:4px 0 12px}
+#book progress{accent-color:#208477;width:86%;height:13px;margin:2px 0 7px}
+#book button{display:block;margin:5px auto;width:100%;background:#f5e6ca;min-height:43px}
+#book .pair{display:inline-block;width:48%;margin:8px 1%;background:#cbe9d9;padding:0 2px}
+#book .caption{margin-top:5px;color:#90531b}
+#book .note{font-size:14px;padding:4px;color:#71513b}
+#book .primary{background:#21655e;color:white}
+#book button:disabled,#field button:disabled{opacity:.55}
+#field button{position:absolute;transform:translate(-50%,-50%);border-radius:50%;font-size:33px;background:#fff9e9ee;width:62px;height:62px;box-shadow:0 5px 0 #754f313d;z-index:2}
+@media(max-width:335px){#journal{left:54%;padding:0 5px}#wish{padding:0 6px}}
 </style></head><body>
-<nav id="pets"></nav><main id="stage"><div id="hint">正在準備小屋…</div><button id="wish" hidden></button><div id="prize" hidden></div></main><dialog id="wishes"></dialog><aside id="tools"></aside><footer id="rooms"></footer>
+<nav id="pets"></nav><main id="stage"><div id="hint">正在準備小屋…</div><button id="wish" hidden></button><div id="prize" hidden></div><button id="journal" hidden></button><div id="field"></div></main><dialog id="book"></dialog><dialog id="wishes"></dialog><aside id="tools"></aside><footer id="rooms"></footer>
 <script src="game.js"></script></body></html>
