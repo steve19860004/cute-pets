@@ -33,7 +33,17 @@ aside:has(button:nth-child(7)) button{min-width:0;flex:1;padding:0 1px;font-size
 #book .note{font-size:14px;padding:4px;color:#71513b}
 #book .primary{background:#21655e;color:white}
 #book button:disabled,#field button:disabled{opacity:.55}
-#field button{position:absolute;transform:translate(-50%,-50%);border-radius:50%;font-size:33px;background:#fff9e9ee;width:62px;height:62px;box-shadow:0 5px 0 #754f313d;z-index:2}
+#field.exploring{position:absolute;inset:0;pointer-events:none;z-index:2}
+#field.exploring>*{position:absolute;pointer-events:auto;touch-action:none}
+#field.exploring button{background:#fff8e8ed;box-shadow:0 4px 8px #15383445;transform:none;color:#17443b;border-radius:22px;min-height:44px;width:auto;height:auto;padding:0 12px;font-size:15px}
+#field #map{top:12px;left:10px;width:105px;height:54px;border:2px solid #fff9e9;border-radius:12px;box-shadow:0 3px 9px #16281d42}
+#field #guide{top:14px;right:10px}
+#field #pad{position:absolute;bottom:55px;left:14px;width:106px;height:106px;background:#10293658;border:2px solid #fff9;border-radius:50%;display:grid;place-items:center}
+#pad span{width:45px;height:45px;border-radius:50%;background:#fff9eddb;box-shadow:0 2px 7px #0003}
+#field #jump{right:15px;bottom:58px;background:#ffdf79}
+#field #boost{right:15px;bottom:116px}
+#field #boost.active{background:#22594d;color:white}
+@media(max-height:430px){#field #pad{bottom:14px;transform:scale(.78);transform-origin:bottom left}#field #boost{bottom:72px}#field #jump{bottom:18px}#field #map{width:83px;height:42px}}
 @media(max-width:335px){#journal{left:54%;padding:0 5px}#wish{padding:0 6px}}
 </style></head><body>
 <nav id="pets"></nav><main id="stage"><div id="hint">正在準備小屋…</div><button id="wish" hidden></button><div id="prize" hidden></div><button id="journal" hidden></button><div id="field"></div></main><dialog id="book"></dialog><dialog id="wishes"></dialog><aside id="tools"></aside><footer id="rooms"></footer>

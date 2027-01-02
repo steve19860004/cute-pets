@@ -183,10 +183,14 @@ function jointCoat(body,base,geometry){
  const frames=bones.map(()=>new T.Matrix4()),inverse=new T.Matrix4()
  const uniform={value:frames}
  body.userData.skinPose=()=>{
+  const chest=joints.Chest
   chest.updateMatrix();body.updateMatrix()
   inverse.multiplyMatrices(chest.matrix,body.matrix).invert()
   for(let i=0;i<4;i++){
+   bones[i]=joints[bones[i].name]
    bones[i].updateMatrix()
+   const pos=restPose[bones[i].name][1]
+   bind[i].makeTranslation(body.position.x-pos[0],body.position.y+chest.position.y-pos[1],body.position.z-pos[2]).scale(body.scale)
    frames[i].multiplyMatrices(inverse,bones[i].matrix).multiply(bind[i])
   }
  }
@@ -221,6 +225,45 @@ function jointCoat(body,base,geometry){
  hair.vertexShader=source+base.vertexShader.replace('vec4(p,1.)','vec4(deform(p,1.),1.)').replace('normalMatrix*normal','normalMatrix*deform(normal,0.)').replace('normalMatrix*fiber','normalMatrix*deform(fiber,0.)')
  return hair
 }
+import growth from './art/growth.json'
+// Each new armature takes ownership of the existing groom, clothes and face meshes.
+let rigAge=-1,restPose
+function fitAge(){
+ const age=level()
+ if(!model||rigAge===age)return
+ const {rest,scales,cages}=growth[ids[idx]][age]
+ const old={...joints},parent=old.Pelvis.parent
+ const nodes={}
+ for(const [name,[p,pos]] of Object.entries(rest)){
+  const prev=old[name],bone=new T.Bone()
+  bone.userData={...prev.userData};bone.name=name;bone.position.fromArray(pos)
+  bone.userData.originalScale=prev.userData.originalScale||prev.scale.clone()
+  bone.scale.copy(bone.userData.originalScale)
+  if(scales[name])bone.scale.multiply(new T.Vector3(...scales[name]))
+  nodes[name]=bone
+ }
+ for(const [name,[p]] of Object.entries(rest)){
+  const bone=nodes[name]
+  ;(nodes[p]||parent).add(bone)
+  for(const obj of [...old[name].children]){
+   if(rest[obj.name])continue
+   if(cages[name]){
+    const src=obj.userData.neutral ||= [obj.position.clone(),obj.scale.clone()]
+    const cage=new T.Vector3(...cages[name])
+    obj.position.copy(src[0]).multiply(cage)
+    obj.scale.copy(src[1]).multiply(cage)
+   }
+   bone.add(obj)
+  }
+ }
+ parent.remove(old.Pelvis)
+ Object.assign(joints,nodes)
+ rigAge=age;restPose=rest
+ model.updateMatrixWorld(true)
+ model.userData.rig=ids[idx]+'-'+age
+}
+
+
 function bindCoat(gltf,data){
  const doc=gltf.parser.json,offset=28+new DataView(data).getUint32(12,true)
  const groups=doc.extras.groomV1
@@ -461,7 +504,7 @@ async function load(i){
  model=gltf.scene;root.add(model);root.scale.setScalar(1);angle=portrait?-.36:page==='home'?-.48:0
  model.traverse(m=>{joints[m.name]=m;if(m.isMesh){eyeMaterial(m);m.castShadow=!/Whisker|Tuft|Glint|Pupil/.test(m.name);m.receiveShadow=!/Pupil|Iris|Lid|Glint/.test(m.name)}})
  if(atlas){applyFurMap(joints.FurFace,atlas);applyFurMap(joints.FurBody,atlas)}
- bindCoat(gltf,data);addLids(joints.EyeL);addLids(joints.EyeR);dress();ui();window.ready=id
+ bindCoat(gltf,data);rigAge=-1;fitAge();addLids(joints.EyeL);addLids(joints.EyeR);dress();ui();window.ready=id
 }
 function event(name){
  if(zone<0)care(name)
@@ -501,7 +544,7 @@ function ui(){
  if(zone>=0){
   wish.hidden=lens.hidden=true
   $('pets').replaceChildren();$('tools').replaceChildren()
-  buttons('rooms',['返回小屋'],leaveField,()=>false)
+  setupTrail()
   return
  }
  updateWish()
@@ -577,8 +620,8 @@ function hit(e){
  }
  return null
 }
-stage.onpointerdown=e=>{if(page==='play')return boardTouch(e,0);if(!model||asleep)return;stage.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,a:angle,d:0}}
-stage.onpointermove=e=>{if(page==='play')return boardTouch(e,1);
+stage.onpointerdown=e=>{if(zone>=0)return trailPointer(e,0);if(page==='play')return boardTouch(e,0);if(!model||asleep)return;stage.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,a:angle,d:0}}
+stage.onpointermove=e=>{if(zone>=0)return trailPointer(e,1);if(page==='play')return boardTouch(e,1);
  if(asleep)return
  look=(e.clientX/stage.clientWidth-.5)*.56
  if(!drag)return
@@ -587,8 +630,8 @@ stage.onpointermove=e=>{if(page==='play')return boardTouch(e,1);
  if(page==='home'&&Math.abs(dy)>19&&Math.abs(dx)<31&&hit(e)){if(!drag.d)play('love','💗');else if(action==='love'&&performance.now()-start>690)start=performance.now()-510;drag.d=1}
  else if(!drag.d)angle=drag.a+dx*.014
 }
-stage.onpointercancel=()=>{held=false;if(selected){selected.position.set((targets.indexOf(selected)-1.5)*.922,-1.53,1.5);selected=null}drag=null;look=0}
-stage.onpointerup=e=>{if(page==='play')return boardTouch(e,2);
+stage.onpointercancel=()=>{dragView=null;held=false;if(selected){selected.position.set((targets.indexOf(selected)-1.5)*.922,-1.53,1.5);selected=null}drag=null;look=0}
+stage.onpointerup=e=>{if(zone>=0)return trailPointer(e,2);if(page==='play')return boardTouch(e,2);
  if(page!=='home'){drag=null;look=0;return}
  if(!drag)return
  let d=drag;drag=null;look=0
@@ -651,6 +694,8 @@ function frame(now){
  doze+=((asleep?1:0)-doze)*(1-Math.exp(-5*dt))
  const t=now*.001,age=Math.max(0,now-start)*.001,q=Math.sin(Math.PI*Math.min(1,age/1.22)),s=Math.sin
  if(model){
+ fitAge()
+ if(zone>=0)advanceWorld(dt,t)
  let j=joints,love=action==='love'?q:0,laugh=action==='laugh'?q:0,jump=0,chew=action==='eat'?q:0,shake=action==='rinse'?q:0
  snack.visible=action==='eat'&&age<.75
  if(snack.visible){
@@ -663,7 +708,7 @@ function frame(now){
  sky.intensity=1.53-1.07*doze;sun.intensity=1.78-1.52*doze;rim.intensity=2.06-1.57*doze
  gaze+=(look-gaze)*(1-Math.exp(-dt*6)); 
  const bird=idx===3,rabbit=idx===1,mouse=idx===2
- const running=action==='run'
+ const running=zone>=0?player.speed>4:action==='run'
  const duration=(running?[3.23,3.04,2.67,4.03]:[6.4,5.52,4.83,6.9])[idx]
  // Smooth acceleration and braking with a constant-speed middle section.
  const travel=running||action==='walk'?Math.min(1,age/duration):0
@@ -677,10 +722,10 @@ function frame(now){
  const preload=s(Math.PI*Math.min(hop/.20,1))**2
  const settle=s(Math.PI*Math.max(0,(hop-.66)/.34))**2
  const compression=(preload+.61*settle)*[.124,.143,.074,.034][idx]
- const ramp=.5-.5*Math.cos(Math.PI*Math.min(1,travel*7,(1-travel)*7))
- const stepTime=walk*cycles+.031*s(walk*12.56637),step=s(stepTime*Math.PI*2)*ramp
+ const ramp=zone>=0?Math.min(1,player.speed/3):.5-.5*Math.cos(Math.PI*Math.min(1,travel*7,(1-travel)*7))
+ const stepTime=zone>=0?player.steps:walk*cycles+.031*s(walk*12.56637),step=s(stepTime*Math.PI*2)*ramp
  const heading=2*Math.PI*walk, radius=running?.691:.606
- const scale=(1-(bird?0:.135)*Math.abs(s(angle))**4)*(page==="home"&&!portrait&&!close?[.94,1,1.07][level()]:1)
+ const scale=zone>=0?[.82,.91,1][rigAge]:(1-(bird?0:.135)*Math.abs(s(angle))**4)*(page==="home"&&!portrait&&!close?[.94,1,1.07][level()]:1)
  const near=close&&page!=='play'&&room!==1&&room!==2
  magnify+=((near?1:0)-magnify)*(1-Math.exp(-dt*7))
  const zoom=1-(rabbit?.21:idx===0?.115:.044)*s(Math.PI*hop)**2-(bird?.072:.215)*ramp+[1.061,.995,1.114,1.208][idx]*magnify
@@ -692,7 +737,7 @@ function frame(now){
  if(page!=='play')root.scale.setScalar(scale)
  root.position.x=-radius*Math.cos(heading)*ramp
  root.position.z=radius*s(heading)*ramp
- root.rotation.y=angle+shake*.18*s(29*t)+heading
+ root.rotation.y=zone>=0?player.facing:angle+shake*.18*s(29*t)+heading
  shadow.position.set(root.position.x,.042,root.position.z-.135)
  shadow.rotation.z=root.rotation.y
  const spread=1+.23*jump
@@ -711,7 +756,7 @@ function frame(now){
  const bob=(bird?.043:mouse?.009:.019)*step*step+bound*(running?.19:.115)+.011*flight
  root.rotation.z=step*(bird?.131:mouse?.027:.024)
  root.position.y=(bird?-.012:-.046)+[.462,.529,.279,.202][idx]*jump+bob
- j.Pelvis.position.y=.34-down
+ j.Pelvis.position.y=restPose.Pelvis[1][1]-down
  j.Pelvis.rotation.z=(bird?.017:.009)*s(t*1.74)
  const lung=t*(asleep?1.71:[3.29,4.44,5.65,2.77][idx])+.19*s(t*.98+idx)+.17*s(t*.347+idx*3)+(running?Math.min(age,duration)*Math.PI*2/duration:0)
  const breath=(.87*s(lung)+.13*s(2*lung-.61))*(1+.12*s(t*.743)+.26*pace-.55*jump)
@@ -725,7 +770,7 @@ function frame(now){
  j.Chest.rotation.y=(bird?.052:mouse?.039:.029)*step
  j.Chest.rotation.x=(bird?.014:-.021)*breath+.034*sniff+.149*bound*(floatTime-.5)+.065*absorb+.079*(preload+settle)+.274*jump*(airborne-.5)+.032*pace*step+.028*flight
  j.Head.rotation.set(.013*s(t*2+.28*s(t*.89))+(rabbit?.055:mouse?.094:.032)*sniff+.045*laugh+.116*chew*s(18*t)+.34*sleep-.139*love+(bird?.011:.027)*step+.022*sniff*s(t*13)-.086*jump*(airborne-.5)-.038*bound,attention+.28*sleep,.019*s(t*1.7+idx)+love*.207+shake*.186*s(32*t)+laugh*.081*s(22*t)+sleep*.184)
- j.Head.position.y=[.551225,.29415,-.011125,1.0126][idx]+.008*breath-.11*chew-.103*sleep
+ j.Head.position.y=restPose.Head[1][1]+.008*breath-.11*chew-.103*sleep
  j.Jaw.rotation.x=.14*chew*s(28*t)
  j.Jaw.position.y=.39-.047*chew*(1+s(28*t))-.02*love-.04*laugh
  const twitch=sniff*(rabbit?.119:mouse?.087:.033)*s(t*(rabbit?19:mouse?27:14))
@@ -777,8 +822,8 @@ function frame(now){
  let wave=k==='R'&&action==='wave'?q:0
  if(bird){
  // Keep wing roots following the expanding chest and absorb weight on the planted foot.
- j['Arm'+k].position.x=sign*.541*j.Chest.scale.x
- j['Arm'+k].position.y=1.113+.76*(j.Chest.scale.y-1)
+ j['Arm'+k].position.x=restPose['Arm'+k][1][0]*j.Chest.scale.x
+ j['Arm'+k].position.y=restPose['Arm'+k][1][1]+.76*(j.Chest.scale.y-1)
  j['Arm'+k].position.z=-sign*.541*j.Chest.rotation.y+.76*j.Chest.rotation.x
  j['Arm'+k].rotation.z=sign*(.15+.08*s(t*2.2)+.48*jump+.49*laugh+.278*step*step+wave*(1.72+.334*s(17*t)))
  j['Arm'+k].rotation.x=step*sign*.26
@@ -794,8 +839,8 @@ function frame(now){
  const lift=Math.sin(Math.PI*u)**2*ramp
  // Counter-rotate a planted paw around the circle, then swing it to the next contact.
  const stridePhase=phase<stance?.5-phase/stance:-.5+u*u*(3-2*u)
- const turn=stridePhase*stance*2*Math.PI/cycles*ramp
- const reach=(radius-upper.position.x)*Math.sin(turn)+upper.position.z*(Math.cos(turn)-1)
+ const turn=zone>=0?0:stridePhase*stance*2*Math.PI/cycles*ramp
+ const reach=zone>=0?stridePhase*stance*[1.5,1.72,1.21,1.08][idx]*ramp:(radius-upper.position.x)*Math.sin(turn)+upper.position.z*(Math.cos(turn)-1)
  const lateral=(upper.position.x-radius)*(Math.cos(turn)-1)+upper.position.z*Math.sin(turn)
  const L=-lower.position.y
  const pawLift=front?(wave*.48+chew*.156+love*.073):0
@@ -825,7 +870,7 @@ function frame(now){
  if(model)joints.FurBody.userData.skinPose?.()
  if(page==='play'&&model)tickBoard(dt)
  portraitBackground()
- R.render(scene,page==='play'?joy:cam);requestAnimationFrame(frame)
+ R.render(scene,zone>=0?chase:page==='play'?joy:cam);requestAnimationFrame(frame)
 }
 function fail(e){console.error(e);hint.textContent='模型載入失敗，請切換經典模式'}
 const draw=Math.random.bind(Math)
@@ -1204,12 +1249,12 @@ function commitLife(delta=0){
  return true
 }
 const journal=$('journal'),book=$('book'),field=$('field')
-let zone=-1,round=0,seek,placeOrder,route,lastCare='',lastTime=-10000
+let zone=-1,lastCare='',lastTime=-10000
 const companion=()=>life.pets[idx]
 const level=()=>companion().xp>=45?2:companion().xp>=12?1:0
 const ages=['幼年','少年','長大了']
 const places=['松果森林','晴空公園','貝殼海灘']
-const treasures=[['🍄','🍁','🌰','🌲'],['🌻','🦋','🍎','🌷'],['🐚','🦀','🐠','⭐']]
+
 const jobs=[['favorite','餵一次最愛的食物',1],['rinse','抹泡泡再沖水',2],['love','摸摸頭',0],['wear','換一件穿搭',4],['jump','陪牠跳跳',0],['walk','一起散步',0]]
 function today(){
  const key=dayKey()
@@ -1265,7 +1310,7 @@ function journalHome(){
  bar('🌱 成長',pet.xp,level()?45:12)
  bar('💕 親密度',pet.bond,30)
  if(pet.bond>=5)line('💕 撒嬌',()=>{book.close();change(0);play('love','💞');changeZoom(true)})
- else line('親密度 5 解鎖撒嬌和公園','', 'note')
+ else line('親密度 5 解鎖撒嬌和公園快旅','', 'note')
  line('🪑 布置客廳',shop,'pair')
  line('🧭 戶外探索',itinerary,'pair')
  line('今天一起做 · 每日午夜更新',null,'caption')
@@ -1322,64 +1367,341 @@ function decorate(){
 }
 function itinerary(){
  tab('戶外探索 · 親密度 '+companion().bond)
- line('找對三次得 ⭐ 2，每處首次再加 ⭐ 2',null,'note')
+ line('三地相連，徒步都可到達。親密度解鎖快速入口。',null,'note')
  places.forEach((place,i)=>{
   const need=[0,5,15][i],locked=companion().bond<need
   line((life.finds&(1<<i)?'🏅 ':'')+place+(locked?' 🔒 親密度 '+need:'  ›'),()=>{
    if(locked)return
-   book.close();zone=i;round=0
-   route=[0,1,2,3]
-   for(let n=3;n>0;n--){const j=Math.floor(draw()*(n+1));[route[n],route[j]]=[route[j],route[n]]}
-   change(0);nextFind()
+   book.close();zone=i;change(0)
   }).disabled=locked
  })
  line('回生活手帳',journalHome,'primary')
 }
+// World-space X runs west to east. Move the landscape around the pet to keep its shadow map sharp.
+const chase=new T.PerspectiveCamera(52,1,.1,100)
+const walking=new Set()
+let land,player,objects,solids,stick,dragView,radar,interact,sprint,goalMarker,compass,carried,leader,activeArea
+const areas=['松果森林','晴空公園','貝殼海灘']
+const areaAt=x=>x< -12?0:x<12?1:2
+const center=i=>(i-1)*24
+const clamp=T.MathUtils.clamp
 function outdoor(){
  home.children.forEach(c=>c.visible=c===shadow)
- scene.background=new T.Color([0xaddce4,0xb0e2ff,0x85dcef][zone])
- shape([0x77ad62,0x98c76e,0xffda91][zone],0,-.17,0,40,.26,24)
- shape(0xffed9f,.76,3.58,-5,.52,.52,.35,-1)
- for(let k=-3;k<=3;k++){
-  const x=k*1.44
-  if(zone===2){
-   shape(0x35b4ce,x,.52,-5,1.5,1.2,1)
-   shape(white,x,1.09,-4.6,.91,.12,.32,-1)
-  }else{
-   shape(0x539665,x,1,-6,1.7,1.5+.3*Math.cos(k),1,-1)
-   if(k===0)continue
-   shape(oak,x,1.1,-3.5,.26,2.3,.3)
-   for(let j=0;j<3;j++)shape(zone?0xf599ac:0x307e57,x,2+j*.61,-3.5,1-j*.19,.88,.8,-1)
-  }
+ scene.background=new T.Color(0x92d8f6)
+ scene.fog=new T.Fog(0xc6e8ef,18,48)
+ land=new T.Group();home.add(land)
+ player={x:center(zone),z:7,yaw:0,facing:Math.PI,speed:0,steps:0,run:false,goal:null}
+ activeArea=zone;solids=[];objects=[];carried=null;dragView=null;walking.clear()
+ const groups=[[],[],[]]
+ function block(type,c,x,y,z,w,h,d,a=0){
+  const o=new T.Object3D()
+  o.position.set(x,y,z);o.scale.set(w,h,d);o.rotation.y=a;o.updateMatrix()
+  groups[type].push([o.matrix,c])
  }
- for(let s of [-1,1])for(let j=0;j<4;j++)shape(zone===2?0xffb485:0xffe38c,s*(1.36+j*.18),.11,-.63+j*.41,.135,.17,.126,-1)
+ const ball=(...a)=>block(1,...a),box=(...a)=>block(0,...a)
+ let seed=9241
+ const rnd=()=>((seed=seed*16807%2147483647)/2147483647)
+ function tree(x,z,kind,k){
+  solids.push({x,z,r:.74})
+  box(0x946044,x,k*1.4,z,.5*k,k*2.8,.53*k,.38)
+  if(kind===0){
+   for(let n=0;n<3;n++)block(2,[0x256951,0x39875c,0x67ab66][n],x,k*(2.3+n*1.18),z,k*(1.9-.32*n),k*2.85,k*(1.9-.32*n))
+  }else if(kind===1){
+   for(let n=-1;n<=1;n++)ball(n?0xee8e9b:0xffb5af,x+n*k,k*(n?3:3.9),z+n*.42,1.72*k,1.42*k,1.6*k)
+  }else{
+   for(let n=0;n<7;n++)ball(n%2?0x419559:0x67ac55,x+1.1*Math.cos(n),2.88*k,z+1.1*Math.sin(n),1.68,.34,.58,-n)
+   for(let n=0;n<3;n++)ball(0x955738,x+.4*Math.cos(n*2),2.49*k,z+.4*Math.sin(n*2),.29,.33,.29)
+  }
+  ball(0x61815b,x,.008,z,1.4*k,.023,1.07*k)
+ }
+ for(let i=0;i<3;i++){
+  const x=center(i)
+  box([0x83bb68,0xa5ce74,0xf2d698][i],x,-.25,0,24,.48,36)
+  box(0xe8bf83,x,.001,1,24,.015,3.2)
+  for(let j=0;j<5;j++){
+   const dx=x-9+j*4.5
+   if(i<2){
+    ball(i?0x81ad72:0x488364,dx,1.2,-22,6,4+rnd()*4,6)
+    tree(dx,-16,i,.8+rnd()*.63)
+   }
+   tree(dx,16,i,.79+rnd()*.42)
+  }
+  for(let side of [-1,1]){
+   tree(x+9*side,8,i,.9);tree(x+side*9,-9,i,1.05)
+   tree(x+side*3,12,i,.75)
+  }
+  for(let j=0;j<145;j++){
+   const a=x+24*rnd()-12,z=34*rnd()-17
+   if(Math.abs(z-1)<1.7)continue
+   const size=.06+.13*rnd()
+   ball(i===2?0xe1af79:j%3===0?0xffed9c:j%5===0?0xfffaf1:0x69a355,a,.038,z,size,size*.65,size)
+  }
+  for(let j=0;j<22;j++)ball(0xf5d39b,x+rnd()*24-12,.014,.14+1.9*rnd(),.22,.008,.16)
+ }
+ box(0x42bbc7,0,-.21,0,156,.26,145)
+ for(let j=0;j<60;j++)ball(0xbaf4ea,12+40*rnd(),-.064,-18-rnd()*18,1.5,.04,.14)
+ for(let k=0;k<18;k++)ball(0xfff9ed,36.06,.01,k*2-17,.31,.025,1.35)
+ for(let k=-4;k<=4;k++){
+  ball(0xf6fbff,k*9,6+rnd()*4,-26,4,.97,2)
+  ball(0xf6fbff,k*9+1,7,-26,2,1.21,2)
+ }
+ for(const x of [-12,12]){
+  for(const z of [-1,3]){
+   box(oak,x,2,z,.34,4,.34);solids.push({x,z,r:.47})
+   ball(gold(),x,4.28,z,.36,.4,.36)
+  }
+  box(0xd36143,x,3.98,1,.6,.36,5.5)
+ }
+ for(const x of [-27,-3,21]){
+  box(0x995735,x,.3,5,3,.58,.55)
+  solids.push({x,z:5,r:.53,log:true})
+ }
+ // Park benches, flower beds, mushroom caps, beach parasols and striped picnic blankets.
+ for(const x of [-8,8]){
+  for(let j=0;j<3;j++)box(0xb9794b,x,.63,-12+j*.29,3,.13,.26)
+  for(let j=0;j<2;j++)box(0xc88d5b,x,1+j*.35,-12,3,.27,.13)
+  for(const d of [-1,1])box(0x324842,x+d,.5,-11.8,.18,1.3,.28)
+  solids.push({x,z:-11.7,r:.66,log:true})
+ }
+ for(let i=0;i<38;i++){
+  const x=rnd()*20-10,z=rnd()*-5-7
+  box(0x297952,x,.26,z,.04,.55,.04)
+  for(let j=0;j<4;j++)ball(i%2?0xff7c91:0xfff1da,x+.11*Math.cos(j*1.57),.55,z+.11*Math.sin(j*1.57),.115,.075,.115)
+  ball(0xffb92a,x,.61,z,.09,.08,.09)
+ }
+ for(const x of [18,29]){
+  box(oak,x,1.4,-12,.11,2.82,.11)
+  for(let j=0;j<8;j++)ball(j%2?0xff7254:0xfff7dc,x+.89*Math.cos(j*.785),2.69,-12+.89*Math.sin(j*.785),1.04,.28,.58,-j*.785)
+  for(let k=0;k<8;k++)box(k%2?0xf6ffff:0x49acc6,x,.04,-11+k*.28,2.4,.04,.28)
+ }
+ for(let k=0;k<16;k++){
+  const x=rnd()*14-31,z=rnd()*-3-11
+  ball(k%2?0x7c9583:0x9eaa97,x,.07,z,.38+rnd()*.6,.15+rnd()*.64,.58)
+ }
+ const geo=[new T.BoxGeometry(),new T.SphereGeometry(1,10,7),new T.ConeGeometry(1,1,9)]
+ groups.forEach((list,i)=>{
+  const m=new T.InstancedMesh(geo[i],new T.MeshStandardMaterial({roughness:.94}),list.length)
+  list.forEach(([matrix,c],k)=>{m.setMatrixAt(k,matrix);m.setColorAt(k,new T.Color(c))})
+  // Dither away intervening foliage when the chase camera passes behind a tree.
+  m.material.onBeforeCompile=shader=>{
+   shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
+    #include <clipping_planes_fragment>
+    if(vViewPosition.z<5.4 && vViewPosition.y<1.9 && fract(dot(floor(gl_FragCoord.xy),vec2(.25,.5)))<.74)discard;
+   `)
+  }
+  m.receiveShadow=true;land.add(m)
+ })
+ function prop(type,i,x,z,label){
+  const g=new T.Group();land.add(g);g.position.set(x,0,z)
+  if(type==='chest'&&life.chest||type==='bird'&&((life.rescue||0)&1<<i))g.visible=false
+  const orb=(color,a,b,c,w,h,d)=>shape(color,a,b,c,w,h,d,-1,g)
+  const plank=(color,a,b,c,w,h,d)=>shape(color,a,b,c,w,h,d,.06,g)
+  if(type==='fruit'){
+   if(!i){
+    orb(0xffedc6,0,.38,0,.28,.46,.28);orb(0xd7442a,0,.81,0,.72,.42,.72)
+    for(let k=0;k<5;k++)orb(white,.48*Math.cos(1.257*k),1.08,.48*Math.sin(1.257*k),.095,.07,.095)
+   }else if(i===1){
+    orb(0x429956,0,.55,0,.07,.59,.07)
+    for(let k=0;k<8;k++)orb(0xffbc17,.43*Math.cos(.785*k),1.22+.43*Math.sin(.785*k),0,.22,.22,.12)
+    orb(0x753b20,0,1.22,.055,.35,.35,.14)
+   }else{
+    for(let n=-2;n<=2;n++)orb(n%2?0xff8b7c:0xffc69b,n*.227,.47,0,.19,.58,.32).rotation.z=-n*.27
+    orb(white,0,.25,.24,.23,.23,.23)
+   }
+  }else if(type==='bird'){
+   orb(0xffbb36,0,.67,0,.5,.5,.46)
+   for(const side of [-1,1]){
+    orb(0x322420,.185*side,.78,.418,.064,.088,.05)
+    orb(0xff9425,.49*side,.61,0,.18,.26,.27)
+   }
+   orb(0xf36b25,0,.61,.49,.16,.076,.145)
+  }else if(type==='nest'){
+   orb(oak,0,.22,0,1,.34,.98)
+   for(let n=0;n<8;n++)orb(0xc98d4b,.76*Math.cos(n*.785),.46,.76*Math.sin(n*.785),.31,.24,.31)
+   for(let s of [-1,1])orb(white,s*.22,.59,0,.21,.29,.2)
+  }else{
+   plank(0x9d512e,0,.56,0,1.52,1.1,1)
+   for(let s of [-1,1])plank(gold(),s*.54,.58,0,.16,1.18,1.08)
+   plank(gold(),0,.72,.53,.36,.36,.1)
+  }
+  objects.push({type,i,x,z,label,g,done:false})
+ }
+ for(let i=0;i<3;i++){
+  const x=center(i)
+  for(let [dx,z] of [[0,2],[-5,-3],[5,-7]])prop('fruit',i,x+dx,z,['採蘑菇','摘向日葵','撿貝殼'][i])
+  prop('bird',i,x+5,6,'救小鳥')
+  prop('nest',i,x-6,9,'送回鳥巢')
+ }
+ prop('chest',1,0,-12,'開寶箱')
+ goalMarker=new T.Mesh(new T.ConeGeometry(.26,.48,6),new T.MeshBasicMaterial({color:0xffe340}))
+ goalMarker.rotation.z=Math.PI;land.add(goalMarker)
 }
 function leaveField(){
- zone=-1;field.replaceChildren();change(0)
+ land.traverse(o=>{if(o.isInstancedMesh)o.dispose()})
+ zone=-1;field.replaceChildren();field.className='';scene.fog=null
+ walking.clear();player=null;dragView=null;objects=[];land=null;carried=null
+ change(0)
 }
-function nextFind(){
- const icons=treasures[zone]
- placeOrder=[0,1,2,3]
- for(let n=3;n>0;n--){const j=Math.floor(draw()*(n+1));[placeOrder[n],placeOrder[j]]=[placeOrder[j],placeOrder[n]]}
- seek=route[round]
- hint.textContent=places[zone]+' · 找 '+icons[seek]+'　'+round+'/3'
- field.replaceChildren()
- placeOrder.forEach((v,i)=>{
-  const b=document.createElement('button');b.textContent=icons[v]
-  b.style.left=(i%2?84:16)+'%';b.style.top=((i<2?24:69)+Math.floor(draw()*10))+'%'
-  b.onclick=()=>{
-   if(!b.isConnected||zone<0)return
-   if(v!==seek){b.disabled=true;hint.textContent='再找找 '+icons[seek]+'　'+round+'/3';return}
-   if(++round<3){action='wave';start=performance.now();nextFind();return}
-   field.replaceChildren()
-   const reward=life.finds&(1<<zone)?2:4
-   life.finds|=1<<zone;commitLife(reward);care('trip')
-   const title=places[zone]+'完成！ ⭐ +'+reward
-   leaveField();action='jump';start=performance.now();notice(title)
+function setupTrail(){
+ field.className='exploring'
+ field.innerHTML='<canvas id="map" width="216" height="108"></canvas><button id="guide"></button><div id="pad"><span></span></div><button id="jump">跳躍</button><button id="boost">快跑</button>'
+ radar=$('map').getContext('2d');compass=$('guide');sprint=$('boost')
+ const pad=$('pad'),thumb=pad.firstChild
+ stick={x:0,z:0}
+ function move(e){
+  const r=pad.getBoundingClientRect(),x=e.clientX-r.left-r.width/2,z=e.clientY-r.top-r.height/2
+  const l=Math.max(32,Math.hypot(x,z))
+  stick.x=x/l;stick.z=z/l;player.goal=null
+  thumb.style.transform='translate('+stick.x*32+'px,'+stick.z*32+'px)'
+ }
+ pad.onpointerdown=e=>{pad.setPointerCapture(e.pointerId);move(e)}
+ pad.onpointermove=e=>{if(pad.hasPointerCapture(e.pointerId))move(e)}
+ pad.onlostpointercapture=()=>{stick.x=stick.z=0;thumb.style.transform=''}
+ $('jump').onclick=leap
+ sprint.onclick=()=>{player.run=!player.run;sprint.textContent=player.run?'慢走':'快跑';sprint.classList.toggle('active',player.run)}
+ compass.onclick=()=>{if(leader)player.goal={x:leader.x,z:leader.z,stop:1.85}}
+ $('map').onclick=e=>{
+  const r=e.target.getBoundingClientRect()
+  player.goal={x:(e.clientX-r.left)/r.width*72-36,z:(e.clientY-r.top)/r.height*36-18}
+ }
+ buttons('rooms',['回小屋','冒險簿','互動'],k=>k===0?leaveField():k===1?adventure():collect(),()=>false)
+ interact=$('rooms').lastChild
+}
+function leap(){
+ if(player&&(action!=='jump'||performance.now()-start>760)){action='jump';start=performance.now()}
+}
+function adventure(){
+ tab('冒險簿　⭐ '+wallet())
+ areas.forEach((name,i)=>line(name+'　'+(life.finds&1<<i?'🏅':objects.filter(o=>o.i===i&&o.type==='fruit'&&o.done).length+'/3')+((life.rescue||0)&1<<i?'　🐥 ✓':'')))
+ line('每區採集三件得 2 星，首次再加 2 星。救小鳥送回橘色鳥巢，每區首次得 3 星。三地集章後去公園北方開寶箱。',null,'note')
+ line('拖左下搖桿或點地面移動，滑動畫面轉向。點上方目標自動靠近，遇到木頭可跳過。',null,'note')
+ line('面向北方',()=>{player.yaw=0;book.close()})
+ line('繼續探索',()=>book.close(),'primary')
+}
+function available(o){
+ if(o.done)return false
+ if(o.type==='nest')return carried?.i===o.i
+ if(o.type==='bird')return !carried&&!((life.rescue||0)&1<<o.i)
+ if(o.type==='chest')return !life.chest&&life.finds===7
+ return true
+}
+const distance=o=>Math.hypot(o.x-player.x,o.z-player.z)
+function collect(){
+ const o=objects.filter(available).sort((a,b)=>distance(a)-distance(b))[0]
+ if(!o||distance(o)>2.25){
+  const chest=objects.find(x=>x.type==='chest')
+  return notice(!life.chest&&distance(chest)<2.25?'集齊三地獎章再來開箱！':'再靠近一點！')
+ }
+ let delta=0,msg=''
+ o.done=true
+ if(o.type==='fruit'){
+  o.g.visible=false
+  const n=objects.filter(q=>q.type==='fruit'&&q.i===o.i&&q.done).length
+  msg=o.label+' '+n+'/3'
+  if(n===3){
+   delta=life.finds&1<<o.i?2:4;life.finds|=1<<o.i
+   msg=areas[o.i]+'完成';care('trip')
   }
-  field.append(b)
- })
+ }else if(o.type==='bird'){
+  carried=o;msg='小鳥跟上了！送牠回巢'
+ }else if(o.type==='nest'){
+  carried.g.position.set(o.x,.56,o.z);carried=null
+  life.rescue=(life.rescue||0)|1<<o.i;delta=3;msg='小鳥回家了！'
+ }else{
+  life.chest=true;delta=5;msg='三地探險家！';o.g.visible=false
+ }
+ if(delta)commitLife(delta)
+ action='wave';start=performance.now();player.goal=null
+ notice(msg+(delta?' ⭐ +'+delta:''))
 }
+function trailPointer(e,phase){
+ if(phase===0){stage.setPointerCapture(e.pointerId);dragView={x:e.clientX,y:e.clientY,a:player.yaw}}
+ if(!dragView)return
+ const dx=e.clientX-dragView.x
+ if(phase===1)player.yaw=dragView.a-dx*.009
+ if(phase===2){
+  if(Math.hypot(dx,e.clientY-dragView.y)<10){
+   const r=stage.getBoundingClientRect(),p=new T.Vector3()
+   ray.setFromCamera({x:2*(e.clientX-r.left)/r.width-1,y:1-2*(e.clientY-r.top)/r.height},chase)
+   if(ray.ray.intersectPlane(new T.Plane(new T.Vector3(0,1,0),0),p))player.goal={x:player.x+p.x,z:player.z+p.z}
+  }
+  dragView=null
+ }
+}
+window.addEventListener('keydown',e=>{
+ if(zone<0||book.open)return
+ walking.add(e.code)
+ if(!e.repeat&&e.code==='Space')leap()
+ if(!e.repeat&&e.code==='KeyE')collect()
+})
+window.addEventListener('keyup',e=>walking.delete(e.code))
+window.addEventListener('blur',()=>walking.clear())
+
+function advanceWorld(dt,t){
+ const p=player,a=p.yaw,c=Math.cos(a),s=Math.sin(a)
+ if(book.open)return
+ const key=(x,y)=>+(walking.has(x)||walking.has(y))
+ let x=stick.x+key('KeyD','ArrowRight')-key('KeyA','ArrowLeft'),z=stick.z+key('KeyS','ArrowDown')-key('KeyW','ArrowUp')
+ let dx=x*c+z*s,dz=z*c-x*s
+ if(Math.hypot(x,z)>.05)p.goal=null
+ if(p.goal){dx=p.goal.x-p.x;dz=p.goal.z-p.z;if(Math.hypot(dx,dz)<(p.goal.stop||.23)){p.goal=null;dx=dz=0}}
+ const dist=Math.hypot(dx,dz),step=Math.min(dist,dt*(p.run||walking.has('ShiftLeft')?6.1:3.55))
+ const over=action==='jump'&&t-start*.001<.75
+ function clear(x,z){
+  return solids.every(o=>o.log?over||Math.abs(x-o.x)>1.73||Math.abs(z-o.z)>.8:Math.hypot(x-o.x,z-o.z)>o.r)
+ }
+ let moved=0
+ if(dist>.05&&step>0){
+  const xx=clamp(p.x+step*dx/dist,-35,35),zz=clamp(p.z+step*dz/dist,-15,15)
+  const ox=p.x,oz=p.z
+  if(clear(xx,p.z))p.x=xx
+  if(clear(p.x,zz))p.z=zz
+  moved=Math.hypot(p.x-ox,p.z-oz)
+  p.facing+=Math.atan2(Math.sin(Math.atan2(dx,dz)-p.facing),Math.cos(Math.atan2(dx,dz)-p.facing))*(1-Math.exp(-dt*14))
+ }
+ p.speed+=((dt?moved/dt:0)-p.speed)*(1-Math.exp(-dt*16))
+ p.steps+=moved/[1.5,1.72,1.21,1.08][idx]
+ land.position.set(-p.x,0,-p.z)
+ const aspect=stage.clientWidth/stage.clientHeight
+ chase.aspect=aspect;chase.fov=aspect>1.3?57:52;chase.updateProjectionMatrix()
+ const far=aspect<.6?7.2:6.2
+ chase.position.set(s*far,4.45,c*far);chase.lookAt(-s*1.4,1.02,-c*1.4)
+ chase.updateMatrixWorld()
+ const area=areaAt(p.x)
+ if(area!==activeArea){activeArea=area;notice(areas[area])}
+ if(carried){
+  const b=carried.g.position
+  b.x+=(p.x-1.15*Math.sin(p.facing)-b.x)*Math.min(1,dt*6)
+  b.z+=(p.z-1.15*Math.cos(p.facing)-b.z)*Math.min(1,dt*6)
+  b.y=.22+.19*Math.sin(8*t)
+ }
+ const list=objects.filter(available).sort((a,b)=>distance(a)-distance(b))
+ const near=list[0]&&distance(list[0])<=2.25?list[0]:null
+ leader=(carried?list.find(o=>o.type==='nest'):list.find(o=>o.type==='fruit'&&o.i===area))||list.find(o=>o.i===area)||list[0]
+ goalMarker.visible=!!leader
+ if(leader)goalMarker.position.set(leader.x,2.4+.15*Math.sin(t*4),leader.z)
+ for(const obj of objects){
+  if(obj.type==='bird'&&obj!==carried&&!obj.done)obj.g.position.y=.085+.08*Math.sin(t*3.6+obj.i)
+  if(obj.type==='fruit'&&!obj.done)obj.g.rotation.y=p.yaw+.11*Math.sin(t*1.6+obj.x)
+ }
+ const update=(el,txt)=>{if(el.textContent!==txt)el.textContent=txt}
+ update(compass,leader?'➤ '+leader.label+' · '+Math.ceil(distance(leader))+'m':'本趟探索完成')
+ update(interact,near?near.label:'靠近互動');interact.classList.toggle('active',!!near)
+ const count=objects.filter(o=>o.type==='fruit'&&o.i===area&&o.done).length
+ update(hint,areas[area]+'  '+count+'/3 · '+(carried?'送小鳥回巢':p.goal&&p.speed<.4?'跳過障礙或繞路':'點地面走動'))
+ const r=radar
+ r.clearRect(0,0,216,108)
+ ;['#397357','#7e9845','#dea760'].forEach((col,i)=>{r.fillStyle=col;r.fillRect(i*72,0,72,108)})
+ r.fillStyle='#efd192';r.fillRect(0,54,216,7)
+ for(let o of list){
+  r.fillStyle=o===leader?'#ffed36':o.type==='fruit'?'#fff':'#ff8771'
+  r.beginPath();r.arc(108+3*o.x,54+3*o.z,o===leader?6:4,0,7);r.fill()
+ }
+ r.save();r.translate(108+3*p.x,54+3*p.z);r.rotate(-p.facing)
+ r.fillStyle='#142953';r.strokeStyle='white';r.lineWidth=2
+ r.beginPath();r.moveTo(0,10);r.lineTo(-6,-6);r.lineTo(6,-6);r.closePath();r.fill();r.stroke();r.restore()
+}
+
 for(const el of [field,journal])for(const e of ['pointerdown','pointermove','pointerup'])el.addEventListener(e,x=>x.stopPropagation())
 journal.onclick=journalHome
 function refreshDay(){

@@ -1,5 +1,9 @@
-# 萌寵樂園 3.9.1
-正式版 tw.local.cutepets，版號 16。開發版 tw.local.cutepets.studio 與正式版並存，兩者存檔分開。進入客廳或衣櫥，點右上「特寫」可切換鏡頭，左右滑動轉身。輕摸臉頰、搔肚子、點腳掌，各有不同反應。網頁版用 Chrome 開啟，與 Android 存檔分開。星星、養成存檔和音效由原生端提供。經典房間和 3D 衣櫥分開。
+# 萌寵樂園 4.2.0
+正式版 tw.local.cutepets，版號 19。開發版 tw.local.cutepets.studio 與正式版並存，兩者存檔分開。進入客廳或衣櫥，點右上「特寫」可切換鏡頭，左右滑動轉身。輕摸臉頰、搔肚子、點腳掌，各有不同反應。網頁版用 Chrome 開啟，與 Android 存檔分開。星星、養成存檔和音效由原生端提供。經典房間和 3D 衣櫥分開。
+## 4.2.0 成長骨架與自由探索
+生活 → 戶外探索。左下搖桿、點地或點地圖可移動，拖曳旋轉視角，右上方目標可帶路。木頭需要跳過或繞行。鍵盤可用 WASD、方向鍵、Shift、空白和 E。親密度解鎖快速入口，步行跨區不設限。
+各區採集三件物品可獲得通關星星和獎章。救援小鳥後走到同一區鳥巢，第一次送回可得 3 顆星。三地集章後在公園北方開寶箱，首次得 5 顆星。救援和寶箱紀錄全家共用。離開地圖會重置這一趟尚未完成的採集。
+以 Blender 4.3.2 在已有 art/*.blend 的工作區執行 blender -b --python-exit-code 1 -P art/growth.py，產生 art/stages 內 12 份獨立模型與 art/growth.json。使用 art/check_growth.py 逐檔核對骨架和主體網格。原始四份模型可由 art/build.py 重建，請在獨立工作區重建以免改動已烘焙的 GLB。手機端由 game.js 內的骨架資料建立獨立 Bone 層級，套用各部位的形體參數，重用同物種的毛髮、材質與幾何資料。執行 node build.cjs 後用 node world-test.cjs 和 node life-test.cjs 驗證。
 ## 3.9.1 修正
 在 Android WebView 首次排版時，100vh 可能是零。讓 WebView 填滿 Compose 容器，載入、返回與尺寸改變時從 innerHeight 同步高度。執行 node viewport-test.cjs 測試零高度與視窗調整。
 ## 3.9 版

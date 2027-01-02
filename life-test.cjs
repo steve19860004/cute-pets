@@ -28,15 +28,17 @@ const click=async text=>p.locator('#book button').filter({hasText:text}).first()
 const journal=()=>p.locator('#journal').click()
 async function trip(n){
  await journal();await click('戶外探索');await click(['森林','公園','海灘'][n])
- const field=p.locator('#field button')
+ const use=p.locator('footer button').last()
+ await use.click()
+ assert.match(await p.locator('#prize').textContent(),/靠近/)
+ await p.locator('#boost').click()
  for(let j=0;j<3;j++){
-  const goal=(await p.locator('#hint').textContent()).split('找 ')[1].split('　')[0]
-  if(j===0){
-   const wrong=field.filter({hasNotText:goal}).first()
-   await wrong.click();assert(await wrong.isDisabled())
-  }
-  await field.filter({hasText:goal}).click()
+  await p.locator('#guide').click()
+  await p.waitForFunction(()=>document.querySelector('footer button:last-child').classList.contains('active'),null,{timeout:16000})
+  await use.click()
  }
+ await p.waitForFunction(()=>document.querySelector('#hint').textContent.includes('3/3'))
+ await button(0,'footer')
 }
 await go('home')
 await journal();await click('布置');await click('地毯')
